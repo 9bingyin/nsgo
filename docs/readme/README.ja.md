@@ -22,7 +22,7 @@
 
 ## はじめに
 
-[Go](https://go.dev/dl/) 1.27.5 以降（iOS、tvOS、watchOS 向けには Xcode も）を用意して `nsgo` をインストールします（[ほかの方法](../../docs/public/ja/getting-started.md#nsgo-のインストール)）：
+[Go](https://go.dev/dl/) 1.27.4 以降（iOS、tvOS、watchOS 向けには Xcode も）を用意して `nsgo` をインストールします（[ほかの方法](../../docs/public/ja/getting-started.md#nsgo-のインストール)）：
 
 ```sh
 brew install nsgo-dev/tap/nsgo

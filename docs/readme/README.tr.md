@@ -22,7 +22,7 @@
 
 ## Başlarken
 
-[Go](https://go.dev/dl/) 1.27.5 veya üzeri (ve iOS, tvOS, watchOS için Xcode) ile `nsgo` aracını kurun ([diğer yöntemler](../../docs/public/tr/getting-started.md#nsgo-kurmak)):
+[Go](https://go.dev/dl/) 1.27.4 veya üzeri (ve iOS, tvOS, watchOS için Xcode) ile `nsgo` aracını kurun ([diğer yöntemler](../../docs/public/tr/getting-started.md#nsgo-kurmak)):
 
 ```sh
 brew install nsgo-dev/tap/nsgo

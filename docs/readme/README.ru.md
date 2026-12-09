@@ -22,7 +22,7 @@
 
 ## Начало работы
 
-С [Go](https://go.dev/dl/) 1.27.5 или новее, а также с Xcode для iOS, tvOS и watchOS, установите `nsgo` ([другие способы](../../docs/public/ru/getting-started.md#установить-nsgo)):
+С [Go](https://go.dev/dl/) 1.27.4 или новее, а также с Xcode для iOS, tvOS и watchOS, установите `nsgo` ([другие способы](../../docs/public/ru/getting-started.md#установить-nsgo)):
 
 ```sh
 brew install nsgo-dev/tap/nsgo

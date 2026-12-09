@@ -1,7 +1,7 @@
 // NSGo v0.6.0's updater, which TestUpgradeFromV060 builds: pinned to that release, never updated.
 module github.com/nsgo-dev/nsgo/cmd/nsgo/testdata/v060updater
 
-go 1.27.5
+go 1.27.4
 
 require github.com/nsgo-dev/nsgo v0.6.0
 

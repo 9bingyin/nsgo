@@ -22,7 +22,7 @@
 
 ## Getting started
 
-With [Go](https://go.dev/dl/) 1.27.5 or later, and Xcode for iOS, tvOS and watchOS, install `nsgo` ([other ways](docs/public/en/getting-started.md#install-nsgo)):
+With [Go](https://go.dev/dl/) 1.27.4 or later, and Xcode for iOS, tvOS and watchOS, install `nsgo` ([other ways](docs/public/en/getting-started.md#install-nsgo)):
 
 ```sh
 brew install nsgo-dev/tap/nsgo

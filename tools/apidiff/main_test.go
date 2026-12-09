@@ -253,7 +253,7 @@ func initFixtureRepo(t *testing.T) (root string, baseSHA string) {
 	}
 	isolateGit(t)
 	root = t.TempDir()
-	writeTestFile(t, filepath.Join(root, "go.mod"), "module example.com/testmod\n\ngo 1.27.5\n")
+	writeTestFile(t, filepath.Join(root, "go.mod"), "module example.com/testmod\n\ngo 1.27.4\n")
 	writeTestFile(t, filepath.Join(root, "api-stability.yaml"), `version: 1
 packages:
   stablepkg: stable

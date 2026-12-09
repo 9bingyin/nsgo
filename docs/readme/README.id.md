@@ -22,7 +22,7 @@
 
 ## Memulai
 
-Dengan [Go](https://go.dev/dl/) 1.27.5 atau lebih baru, dan Xcode untuk iOS, tvOS, dan watchOS, pasang `nsgo` ([cara lain](../../docs/public/id/getting-started.md#memasang-nsgo)):
+Dengan [Go](https://go.dev/dl/) 1.27.4 atau lebih baru, dan Xcode untuk iOS, tvOS, dan watchOS, pasang `nsgo` ([cara lain](../../docs/public/id/getting-started.md#memasang-nsgo)):
 
 ```sh
 brew install nsgo-dev/tap/nsgo

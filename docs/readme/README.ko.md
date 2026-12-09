@@ -22,7 +22,7 @@
 
 ## 시작하기
 
-[Go](https://go.dev/dl/) 1.27.5 이상(iOS, tvOS, watchOS에는 Xcode도)을 준비하고 `nsgo`를 설치합니다([다른 방법](../../docs/public/ko/getting-started.md#nsgo-설치)):
+[Go](https://go.dev/dl/) 1.27.4 이상(iOS, tvOS, watchOS에는 Xcode도)을 준비하고 `nsgo`를 설치합니다([다른 방법](../../docs/public/ko/getting-started.md#nsgo-설치)):
 
 ```sh
 brew install nsgo-dev/tap/nsgo

@@ -20,7 +20,7 @@ func TestMacTestHostBundleInfoPlistIsIsolated(t *testing.T) {
 	}
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{
-		"go.mod":  "module example.com/machostiso\n\ngo 1.27.5\n",
+		"go.mod":  "module example.com/machostiso\n\ngo 1.27.4\n",
 		"main.go": "package main\nfunc main() {}\n",
 		"main_test.go": `package main
 import "testing"
@@ -135,7 +135,7 @@ func TestMacTestRunnerUnregistersBundleBeforeRemoval(t *testing.T) {
 	}
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{
-		"go.mod":  "module example.com/macunreg\n\ngo 1.27.5\n",
+		"go.mod":  "module example.com/macunreg\n\ngo 1.27.4\n",
 		"main.go": "package main\nfunc main() {}\n",
 		"main_test.go": `package main
 import "testing"

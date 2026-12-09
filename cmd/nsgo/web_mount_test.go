@@ -43,7 +43,7 @@ func TestWebMountManualBuild(t *testing.T) {
 			yaml += "web:\n  mount: " + mount + "\n"
 		}
 		writeFiles(t, dir, map[string]string{
-			"go.mod":    "module example.com/webmount\n\ngo 1.27.5\n",
+			"go.mod":    "module example.com/webmount\n\ngo 1.27.4\n",
 			"main.go":   "package main\n\nfunc main() {}\n",
 			"nsgo.yaml": yaml,
 		})
@@ -132,7 +132,7 @@ func TestWebMountManualHostMounts(t *testing.T) {
 	}
 	appDir := t.TempDir()
 	writeFiles(t, appDir, map[string]string{
-		"go.mod": "module example.com/manualmount\n\ngo 1.27.5\n\nrequire github.com/nsgo-dev/nsgo v0.0.0\n\nreplace github.com/nsgo-dev/nsgo => " + root + "\n",
+		"go.mod": "module example.com/manualmount\n\ngo 1.27.4\n\nrequire github.com/nsgo-dev/nsgo v0.0.0\n\nreplace github.com/nsgo-dev/nsgo => " + root + "\n",
 		"go.sum": string(sum),
 		"nsgo.yaml": `name: Manual Mount
 id: com.example.manualmount
