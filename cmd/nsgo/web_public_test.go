@@ -26,7 +26,7 @@ func webPublicFixture(t *testing.T, web string) *project {
 	dir := t.TempDir()
 	writeFiles(t, dir, map[string]string{
 		"nsgo.yaml": "name: Public\nversion: 1.0.0\n" + web,
-		"go.mod":    "module example.com/site\n\ngo 1.27.5\n",
+		"go.mod":    "module example.com/site\n\ngo 1.27.4\n",
 		"main.go":   "package main\n\nfunc main() {}\n",
 	})
 	p, err := load(dir)

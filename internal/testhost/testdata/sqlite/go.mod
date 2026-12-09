@@ -1,6 +1,6 @@
 module dev.nsgo.sqlitefixture
 
-go 1.27.5
+go 1.27.4
 
 tool github.com/nsgo-dev/nsgo/cmd/nsgo
 
