@@ -129,8 +129,8 @@ func (v *view) showEdges() bool {
 }
 
 // fadeContent fades the content where the effects shown fade it, over the
-// viewport the container's bounds show: where the background it scrolls
-// over is not opaque, so no tint can match it.
+// viewport (fadeBounds): where the background it scrolls over is not
+// opaque, so no tint can match it.
 func (v *view) fadeContent() {
 	s := v.sc
 	var k [4]float32
@@ -142,7 +142,18 @@ func (v *view) fadeContent() {
 		length = v.frame.Size.Width
 	}
 	stops := driver.FadeStops(&s.config.Edges, k, length, s.config.Horizontal)
-	apple.FadeHolder(objc.ID(apple.Msg(v.content, selLayer)), stops, s.config.Horizontal, v.contentBounds())
+	apple.FadeHolder(objc.ID(apple.Msg(v.content, selLayer)), stops, s.config.Horizontal, v.fadeBounds())
+}
+
+// fadeBounds is where the content's fade goes in the container's layer to
+// lie over the viewport: the bounds, less the translation that shows a
+// moving offset until the bounds take it (applyOffset), as the layer's
+// sublayerTransform moves its mask too.
+func (v *view) fadeBounds() apple.CGRect {
+	b := v.contentBounds()
+	b.Origin.X -= float64(v.sc.shift.X)
+	b.Origin.Y -= float64(v.sc.shift.Y)
+	return b
 }
 
 // release takes the side's effect away.

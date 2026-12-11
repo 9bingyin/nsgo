@@ -353,7 +353,9 @@ func (v *view) applyOffset() {
 	shift := driver.Point{X: (s.committed.X - s.at.X) / z, Y: (s.committed.Y - s.at.Y) / z}
 	if shift != s.shift {
 		s.shift = shift
-		apple.SetSublayerTranslation(objc.ID(apple.Msg(v.content, selLayer)), float64(shift.X), float64(shift.Y))
+		layer := objc.ID(apple.Msg(v.content, selLayer))
+		apple.SetSublayerTranslation(layer, float64(shift.X), float64(shift.Y))
+		apple.MoveFade(layer, v.fadeBounds())
 	}
 	if shift != (driver.Point{}) {
 		v.armCommit()
@@ -469,15 +471,18 @@ func (v *view) commit() {
 	s.armed, s.restedAt = false, 0
 	delete(v.surface.armed, v)
 	apple.WithoutAnimation(func() {
-		if s.committed != s.at || s.zoomed != s.zoom {
+		moved := s.committed != s.at || s.zoomed != s.zoom
+		if moved {
 			s.committed, s.zoomed = s.at, s.zoom
 			apple.MsgRect(v.content, selSetBounds, v.contentBounds())
 			v.followScrollClip()
-			v.fadeContent()
 		}
 		if s.shift != (driver.Point{}) {
 			s.shift = driver.Point{}
 			apple.SetSublayerTranslation(objc.ID(apple.Msg(v.content, selLayer)), 0, 0)
+		}
+		if moved {
+			v.fadeContent()
 		}
 	})
 }

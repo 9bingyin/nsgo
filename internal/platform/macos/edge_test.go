@@ -49,11 +49,30 @@ func TestEdgesShowOverContentScrolledUnder(t *testing.T) {
 				t.Errorf("%s: content masked %v, want %v", what, m != 0, fades)
 			}
 		}
+		// Until the bounds take an offset, the container's translation
+		// shows it, which Core Animation applies to the container's mask as
+		// to its content: the fade has to stay over the viewport.
+		overViewport := func(what string) {
+			t.Helper()
+			f := objc.Send[apple.CGRect](layer.Send(sel("mask")), sel("frame"))
+			f.Origin.X += float64(v.sc.shift.X)
+			f.Origin.Y += float64(v.sc.shift.Y)
+			if want := v.contentBounds(); f != want {
+				t.Errorf("%s: fade shows over %v, want the viewport %v", what, f, want)
+			}
+		}
 		check("at rest", false, 0, false)
 		v.scrollTo(driver.Point{Y: driver.SoftEdgeTail / 2}, false)
 		check("half under", true, 0.5, true)
+		overViewport("half under")
 		v.scrollTo(driver.Point{Y: 300}, false)
 		check("well under", true, 1, true)
+		overViewport("well under")
+		v.scrollTo(driver.Point{Y: 420}, false)
+		if v.sc.shift == (driver.Point{}) {
+			t.Fatal("scrolled on: the offset was committed, not translated")
+		}
+		overViewport("scrolled on")
 		v.commit()
 		if f := objc.Send[apple.CGRect](layer.Send(sel("mask")), sel("frame")); f != v.contentBounds() {
 			t.Errorf("committed: fade over %v, want the viewport %v", f, v.contentBounds())

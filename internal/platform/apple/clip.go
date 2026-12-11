@@ -146,7 +146,7 @@ func fadeMask(layer objc.ID) objc.ID {
 	return 0
 }
 
-// FadeHolder fades the content of a scroll view's container, layer, along its axis as stops say (driver.FadeStops), over b, the viewport in the layer's points, which follows its bounds; nil stops take the fade away. It paints the fade again only when it changes, so it can follow the viewport on every scroll. A shape mask ClipHolder keeps for the container's corners, or an effect's, takes its place while it stands.
+// FadeHolder fades the content of a scroll view's container, layer, along its axis as stops say (driver.FadeStops), over b, the viewport in the layer's points before its sublayerTransform, which Core Animation applies to a layer's mask as to its sublayers; nil stops take the fade away. It paints the fade again only when it changes, so it can follow the viewport on every scroll. A shape mask ClipHolder keeps for the container's corners, or an effect's, takes its place while it stands.
 func FadeHolder(layer objc.ID, stops []driver.GradientStop, horizontal bool, b CGRect) {
 	f := holderFades[layer]
 	if stops == nil {
@@ -180,6 +180,13 @@ func FadeHolder(layer objc.ID, stops []driver.GradientStop, horizontal bool, b C
 		}
 		paintGradient(f.g, p, b.Size.Width, b.Size.Height)
 	})
+}
+
+// MoveFade keeps layer's fade, if FadeHolder gave it one, over b as the container's translation moves its content, and so its mask, between commits of its bounds.
+func MoveFade(layer objc.ID, b CGRect) {
+	if f := holderFades[layer]; f != nil {
+		WithoutAnimation(func() { f.g.Send(selSetFrame, b) })
+	}
 }
 
 // ForgetHolder releases what ClipHolder and FadeHolder made for a holder going away.
