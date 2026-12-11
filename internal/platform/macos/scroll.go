@@ -317,6 +317,9 @@ func (v *view) placeZoom(at driver.Point, z float64, showIndicator bool) {
 			v.updateOverlay()
 		})
 	}
+	if v.showEdges() {
+		v.fadeContent()
+	}
 	scrolled := sf.animator.Scroll(v.id, v.reported())
 	if !s.config.Horizontal && sf.animator.Pull(v.id, max(-v.lead()-pos, 0)) {
 		scrolled = true
@@ -470,6 +473,7 @@ func (v *view) commit() {
 			s.committed, s.zoomed = s.at, s.zoom
 			apple.MsgRect(v.content, selSetBounds, v.contentBounds())
 			v.followScrollClip()
+			v.fadeContent()
 		}
 		if s.shift != (driver.Point{}) {
 			s.shift = driver.Point{}
