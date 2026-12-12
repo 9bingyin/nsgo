@@ -850,6 +850,10 @@ jobs:
           fi
           echo "::error::$(hostname) has no window session (frontmost: $(frontmost)); the live-window tests cannot run here (#2771)"
           exit 1
+      - name: Test offscreen windows
+        run: |
+          go tool nsgo test -run '^TestOffscreen(Batches|Input)$' ./internal/platform/macos -- -tags=nsgotest
+          go tool nsgo test -target macos -offscreen ./internal/testhost/testdata/offscreen
       - name: Test the live windows
         # TestOverlayShowsPastItsWindow presses a row in an overlay's panel with a posted event: on an apple instance without a usable session the press reached the panel at a point off its row, as though the window server still had the panel at the screen's top left.
         run: go tool nsgo test -run '^(TestAccessoryWindowFullScreenNative|TestChildWindowFollowsParent|TestInputMethodCommitAndSinkCandidates|TestBackdropColorFiltersChangeWhatIsBehind|TestPanelsRemainVisibleWithoutAnOnscreenOwnerNative|TestOverlayShowsPastItsWindow)$' ./internal/platform/macos -- -count=1 -tags=nsgotest
