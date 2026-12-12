@@ -545,7 +545,7 @@ func loadAppKit() {
 	nsView := apple.Class("NSView")
 	common := []objc.MethodDef{
 		{Cmd: sel("makeBackingLayer"), Fn: makeBackingLayer},
-		{Cmd: sel("isFlipped"), Fn: func(self objc.ID, _ objc.SEL) bool { return true }},
+		{Cmd: sel("isFlipped"), Fn: apple.AnswerYes},
 		{Cmd: sel("clipsToBounds"), Fn: func(self objc.ID, _ objc.SEL) bool { return clipsBounds(views[self], self) }},
 		{Cmd: sel("hitTest:"), Fn: hitTest},
 		{Cmd: sel("mouseDown:"), Fn: mouseDown},
@@ -562,9 +562,9 @@ func loadAppKit() {
 		{Cmd: sel("cursorUpdate:"), Fn: cursorUpdate},
 		// A click on an inactive window is the app's, as NSH's views take
 		// it: AppKit activates the window, then delivers the press.
-		{Cmd: sel("acceptsFirstMouse:"), Fn: func(objc.ID, objc.SEL, objc.ID) bool { return true }},
+		{Cmd: sel("acceptsFirstMouse:"), Fn: apple.AnswerYes},
 		// The surface moves the window from its drag handles, not AppKit.
-		{Cmd: sel("mouseDownCanMoveWindow"), Fn: func(objc.ID, objc.SEL) bool { return false }},
+		{Cmd: sel("mouseDownCanMoveWindow"), Fn: apple.AnswerNo},
 	}
 	common = append(common, accessMethods()...)
 	common = append(common, axScrollMethods()...)
@@ -706,11 +706,11 @@ func loadAppKit() {
 	// the indicator and the refresh spinner, letting the mouse through.
 	classScroll = register("NsgoScrollView", nsView, nil, append(append(common, focusMethods()...),
 		objc.MethodDef{Cmd: sel("scrollWheel:"), Fn: scrollWheel}))
-	flipped := objc.MethodDef{Cmd: sel("isFlipped"), Fn: func(objc.ID, objc.SEL) bool { return true }}
+	flipped := objc.MethodDef{Cmd: sel("isFlipped"), Fn: apple.AnswerYes}
 	classContainer = register("NsgoContainer", nsView, nil, []objc.MethodDef{flipped,
-		{Cmd: sel("clipsToBounds"), Fn: func(objc.ID, objc.SEL) bool { return true }},
-		{Cmd: sel("acceptsFirstMouse:"), Fn: func(objc.ID, objc.SEL, objc.ID) bool { return true }},
-		{Cmd: sel("mouseDownCanMoveWindow"), Fn: func(objc.ID, objc.SEL) bool { return false }},
+		{Cmd: sel("clipsToBounds"), Fn: apple.AnswerYes},
+		{Cmd: sel("acceptsFirstMouse:"), Fn: apple.AnswerYes},
+		{Cmd: sel("mouseDownCanMoveWindow"), Fn: apple.AnswerNo},
 		{Cmd: sel("hitTest:"), Fn: containerHitTest},
 	})
 	classOverlay = register("NsgoScrollOverlay", nsView, nil, []objc.MethodDef{flipped,
@@ -722,8 +722,8 @@ func loadAppKit() {
 	// gesture recognizer answers the press while mouse events still bubble up
 	// the responder chain to the owning view.
 	classGlassContent = register("NsgoGlassContent", nsView, nil, []objc.MethodDef{flipped,
-		{Cmd: sel("acceptsFirstMouse:"), Fn: func(objc.ID, objc.SEL, objc.ID) bool { return true }},
-		{Cmd: sel("mouseDownCanMoveWindow"), Fn: func(objc.ID, objc.SEL) bool { return false }},
+		{Cmd: sel("acceptsFirstMouse:"), Fn: apple.AnswerYes},
+		{Cmd: sel("mouseDownCanMoveWindow"), Fn: apple.AnswerNo},
 		{Cmd: sel("hitTest:"), Fn: func(objc.ID, objc.SEL, apple.CGPoint) objc.ID { return 0 }},
 	})
 	classInput = register("NsgoInput", nsView, nil, append(common,
