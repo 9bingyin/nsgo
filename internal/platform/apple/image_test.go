@@ -1376,3 +1376,43 @@ func TestImageViewDecodesOneSizeAtATime(t *testing.T) {
 		t.Fatal("SVG view stayed redecoding after its decode landed at the same size")
 	}
 }
+
+// A view that knows its screen's space shows decodes converted to it, and
+// one that does not shows them in their own.
+func TestImageViewDecodesInTheScreensSpace(t *testing.T) {
+	ensureHDRColorSpaces()
+	ensureAtlas()
+	if cgDisplayP3 == 0 {
+		t.Skip("no Display P3 color space")
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 64, 48)), nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name  string
+		space uintptr
+	}{{"in P3", cgDisplayP3}, {"as decoded", 0}} {
+		host := objc.ID(objc.GetClass("CALayer")).Send(selNew)
+		iv := NewImageView(host)
+		loaded := false
+		iv.Dispatch = func(ev driver.Event) { loaded = loaded || ev.Kind == driver.EventLoadEnd }
+		iv.Configure(&driver.ImageConfig{Source: driver.ImageSource{Data: buf.Bytes()}, ResizeMode: driver.Contain})
+		iv.Layout(CGSize{Width: 64, Height: 48})
+		iv.SetScreenSpace(c.space)
+		iv.Start(1)
+		for deadline := time.Now().Add(10 * time.Second); !loaded; {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: never loaded", c.name)
+			}
+			runMain()
+			time.Sleep(time.Millisecond)
+		}
+		inP3 := cfEqual(cgImageGetColorSpace(iv.image), cgDisplayP3)
+		if inP3 != (c.space != 0) {
+			t.Errorf("%s: shown in Display P3 = %v", c.name, inP3)
+		}
+		iv.Close()
+		host.Send(selRelease)
+	}
+}

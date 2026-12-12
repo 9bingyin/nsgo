@@ -153,6 +153,9 @@ type request struct {
 	sampling driver.ImageSampling
 	limit    int  // the longest side to decode at, in pixels; 0 for none
 	still    bool // decode only the first frame
+	// space is the CGColorSpace of the view's screen, which an 8-bit decode
+	// is converted to (inSpace); 0 for none. A fetch holds it retained.
+	space uintptr
 }
 
 // pointsPerPixel returns how many points one pixel of a w×h image covers
@@ -906,6 +909,7 @@ type ImageView struct {
 	// redecoding is set while the source shown decodes again at a new size:
 	// Layout leaves the view's later sizes to its landing (fetch).
 	redecoding bool
+	space      uintptr // the screen's CGColorSpace (SetScreenSpace)
 	closed     bool
 }
 
@@ -1020,8 +1024,15 @@ func redecode(reduced, shrinks bool, m, have float64) bool {
 
 func (iv *ImageView) request(ratio float64) request {
 	return request{mode: iv.config.ResizeMode, view: iv.bounds, ratio: ratio,
-		scale: uriScale(iv.config.Source.URI), blur: float64(iv.config.BlurRadius), sampling: iv.config.Sampling, limit: iv.config.MaxPixels, still: iv.config.Still}
+		scale: uriScale(iv.config.Source.URI), blur: float64(iv.config.BlurRadius), sampling: iv.config.Sampling, limit: iv.config.MaxPixels, still: iv.config.Still,
+		space: iv.space}
 }
+
+// SetScreenSpace names the CGColorSpace of the screen the view shows on,
+// which the backend keeps, before Start: decodes are converted to it off
+// the main thread, which Core Animation would otherwise do on it as the
+// image commits. 0 leaves them in their own space.
+func (iv *ImageView) SetScreenSpace(space uintptr) { iv.space = space }
 
 // Start loads what Configure or Layout changed, for a screen of ratio
 // pixels per point. Backends call it once a batch has sized the view.
@@ -1114,6 +1125,7 @@ func (iv *ImageView) Start(ratio float64) {
 		if hasSource(c.Placeholder) {
 			pr := r
 			pr.scale = uriScale(c.Placeholder.URI)
+			Retain(pr.space)
 			go iv.fetch(ctx, n, c.Placeholder, pr, false, true, alpha)
 		}
 	}
@@ -1124,12 +1136,17 @@ func (iv *ImageView) Start(ratio float64) {
 		iv.Dispatch(driver.Event{Kind: driver.EventLoadStart})
 	}
 	iv.redecoding = quiet
+	Retain(r.space)
 	go iv.fetch(ctx, n, c.Source, r, true, quiet, alpha)
 }
 
 // fetch loads and decodes src on a goroutine of its own, then shows it on
-// the main thread unless a later load replaced this one, numbered n.
+// the main thread unless a later load replaced this one, numbered n. It
+// releases r.space, which its caller retained.
 func (iv *ImageView) fetch(ctx context.Context, n int, src driver.ImageSource, r request, source, quiet, alpha bool) {
+	if r.space != 0 {
+		defer Release(r.space)
+	}
 	var progress imageload.Progress
 	if !quiet {
 		var last time.Time
@@ -1167,6 +1184,9 @@ func (iv *ImageView) fetch(ctx context.Context, n int, src driver.ImageSource, r
 			return
 		}
 		if err == nil {
+			if len(img.frames) == 0 {
+				img.image = inSpace(img.image, r.space)
+			}
 			if source {
 				if key, ok := makeDecodedKey(src, r); ok {
 					if isLocal {

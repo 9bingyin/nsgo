@@ -3465,9 +3465,28 @@ func (s *surface) finish() {
 // startImages starts the image loads a batch or a frame's layout asked
 // for, at the views' new sizes.
 func (s *surface) startImages() {
+	if len(s.images) == 0 {
+		return
+	}
+	space := s.screenSpace()
 	s.images = apple.StartImages(s.images, float64(s.env.PixelRatio), func(v *view) bool {
 		return s.views[v.id] == v
-	}, func(v *view, scale float64) { v.image.Start(scale) })
+	}, func(v *view, scale float64) {
+		v.image.SetScreenSpace(space)
+		v.image.Start(scale)
+	})
+}
+
+// screenSpace returns the CGColorSpace of the window's screen, which the
+// window keeps, or 0 before it has one.
+func (s *surface) screenSpace() uintptr {
+	if s.window == 0 {
+		return 0
+	}
+	if cs := s.window.Send(sel("colorSpace")); cs != 0 {
+		return uintptr(cs.Send(sel("CGColorSpace")))
+	}
+	return 0
 }
 
 func (v *view) viewStyle() *driver.ViewStyle {
