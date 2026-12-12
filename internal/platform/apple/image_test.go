@@ -1289,3 +1289,55 @@ func TestImageViewStillOptionAndCacheIsolation(t *testing.T) {
 		t.Fatalf("animated view frame count = %d, want 4", got)
 	}
 }
+
+// A view that grows while its larger decode runs, as one zooming does each
+// frame, decodes one size at a time, then the size it has once that lands.
+func TestImageViewDecodesOneSizeAtATime(t *testing.T) {
+	pic := image.NewRGBA(image.Rect(0, 0, 800, 600))
+	for i := range pic.Pix {
+		pic.Pix[i] = byte(i * 7)
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, pic, nil); err != nil {
+		t.Fatal(err)
+	}
+	host := objc.ID(objc.GetClass("CALayer")).Send(selNew)
+	defer host.Send(selRelease)
+	iv := NewImageView(host)
+	defer iv.Close()
+	iv.Dispatch = func(driver.Event) {}
+	width := func() int {
+		if iv.image == 0 {
+			return 0
+		}
+		return cgImageGetWidth(iv.image)
+	}
+	waitFor := func(want int) {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); width() != want; {
+			if time.Now().After(deadline) {
+				t.Fatalf("shows %d pixels across, want %d", width(), want)
+			}
+			runMain()
+			time.Sleep(time.Millisecond)
+		}
+	}
+
+	iv.Configure(&driver.ImageConfig{Source: driver.ImageSource{Data: buf.Bytes()}, ResizeMode: driver.Contain})
+	iv.Layout(CGSize{Width: 80, Height: 60})
+	iv.Start(1)
+	waitFor(80)
+
+	loads := iv.load
+	for _, w := range []float64{120, 160, 200, 240} {
+		iv.Layout(CGSize{Width: w, Height: w * 3 / 4})
+		iv.Start(1)
+	}
+	if n := iv.load - loads; n != 1 {
+		t.Fatalf("%d decodes started as the view grew, want 1", n)
+	}
+	waitFor(240)
+	if n := iv.load - loads; n != 2 {
+		t.Fatalf("%d decodes reached the view's size, want 2", n)
+	}
+}

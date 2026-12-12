@@ -903,7 +903,10 @@ type ImageView struct {
 	cancel  context.CancelFunc
 	pending bool // a load waits for Start
 	quiet   bool // the pending load decodes the source shown again, larger
-	closed  bool
+	// redecoding is set while the source shown decodes again at a new size:
+	// Layout leaves the view's later sizes to its landing (fetch).
+	redecoding bool
+	closed     bool
 }
 
 // NewDrawnImage is an ImageView with no layer, for a backend that draws
@@ -974,26 +977,34 @@ func (iv *ImageView) setCorners() {
 
 // Layout fits the image to the view's new size, decoding the source
 // again when the view outgrows or shrinks well below the size it was
-// decoded at.
+// decoded at. One such decode runs at a time: a view that changes size
+// while it runs, as one zooming does each frame, decodes again once it
+// lands, at the size the view has then.
 func (iv *ImageView) Layout(size CGSize) {
 	iv.bounds = size
 	iv.setCorners()
 	iv.render(0)
+	if !iv.redecoding && iv.outgrown() {
+		iv.pending, iv.quiet = true, true
+	}
+}
+
+// outgrown reports whether the source shown decodes again for the view's
+// size.
+func (iv *ImageView) outgrown() bool {
 	if !iv.source || iv.pending {
-		return
+		return false
 	}
 	r, w, h := iv.request(iv.ratio), iv.shown.width, iv.shown.height
 	if r.pointsPerPixel(w, h) == 0 {
-		return
+		return false
 	}
 	// maxPixels is 0 when the view needs all of the source.
 	have := max(float64(cgImageGetWidth(iv.image)), float64(cgImageGetHeight(iv.image)))
 	// A frame the app draws shows at its own size, so only a decoded
 	// source shrinks.
 	src := iv.config.Source
-	if redecode(iv.reduced, src.Pixels == nil && src.Offscreen == nil && src.Compressed == nil, r.maxPixels(w, h), have) {
-		iv.pending, iv.quiet = true, true
-	}
+	return redecode(iv.reduced, src.Pixels == nil && src.Offscreen == nil && src.Compressed == nil, r.maxPixels(w, h), have)
 }
 
 // redecode reports whether an image decoded with have pixels along its
@@ -1027,6 +1038,7 @@ func (iv *ImageView) Start(ratio float64) {
 		iv.cancel()
 	}
 	iv.load++
+	iv.redecoding = false
 	if src := iv.config.Source; src.Pixels != nil {
 		// A frame replaces the one shown in place: no blank, no events, no fade.
 		iv.cancel = nil
@@ -1111,6 +1123,7 @@ func (iv *ImageView) Start(ratio float64) {
 	if !quiet {
 		iv.Dispatch(driver.Event{Kind: driver.EventLoadStart})
 	}
+	iv.redecoding = quiet
 	go iv.fetch(ctx, n, c.Source, r, true, quiet, alpha)
 }
 
@@ -1173,6 +1186,9 @@ func (iv *ImageView) fetch(ctx context.Context, n int, src driver.ImageSource, r
 			img.release()
 			return
 		}
+		if source {
+			iv.redecoding = false
+		}
 		switch {
 		case !source:
 			if err == nil {
@@ -1183,6 +1199,11 @@ func (iv *ImageView) fetch(ctx context.Context, n int, src driver.ImageSource, r
 			iv.Dispatch(driver.Event{Kind: driver.EventLoadEnd})
 		case quiet:
 			iv.show(img, true, 0)
+			// The view may have changed size while this decoded.
+			if iv.outgrown() {
+				iv.pending, iv.quiet = true, true
+				iv.Start(iv.ratio)
+			}
 		default:
 			iv.show(img, true, iv.config.FadeDuration)
 			iv.Dispatch(driver.Event{Kind: driver.EventLoad, Size: driver.Size{Width: driver.Points(img.width), Height: driver.Points(img.height)}})
