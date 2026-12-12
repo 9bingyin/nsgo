@@ -222,8 +222,7 @@ func hoverEntersAViewThePickLeft(t *testing.T) {
 	if !pump(counts(1, 0, 1)) {
 		report("hovering the stage")
 	}
-	// A press elsewhere leaves the test's pointer there, and the window
-	// picks from it when its content moves next.
+	// A press elsewhere leaves the test's pointer there, and the window picks from it when its content moves next.
 	*ev.s.testPointer = ts.windowPoint(middle(away))
 	ev.s.pickHere()
 	if stage.over {
