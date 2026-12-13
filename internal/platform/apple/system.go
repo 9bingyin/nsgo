@@ -518,11 +518,26 @@ func pinLanguage(defaults, id objc.ID, lang string) {
 
 // BundleName returns the app's name in lang as its bundle's
 // InfoPlist.strings says it, in the localization that suits lang best;
-// "" when the bundle names it in none.
+// "" when the bundle names it in none. It reads the file once per
+// language: every title of the menu bar asks for the name, and the bundle
+// stays as it is while the app runs.
 func BundleName(lang string) string {
 	if lang == "" {
 		return ""
 	}
+	if name, ok := bundleNames.Load(lang); ok {
+		return name.(string)
+	}
+	name := readBundleName(lang)
+	bundleNames.Store(lang, name)
+	return name
+}
+
+// bundleNames holds BundleName's answer for each language asked.
+var bundleNames sync.Map
+
+// readBundleName reads BundleName's answer from the bundle.
+var readBundleName = func(lang string) string {
 	bundle := objc.ID(Class("NSBundle")).Send(sel("mainBundle"))
 	prefs := objc.ID(Class("NSArray")).Send(sel("arrayWithObject:"), NSString(lang))
 	locs := objc.ID(Class("NSBundle")).Send(sel("preferredLocalizationsFromArray:forPreferences:"),
