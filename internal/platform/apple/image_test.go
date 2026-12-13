@@ -1416,3 +1416,61 @@ func TestImageViewDecodesInTheScreensSpace(t *testing.T) {
 		host.Send(selRelease)
 	}
 }
+
+func TestInSpaceGuardsAndScreenSpaceLifecycle(t *testing.T) {
+	ensureHDRColorSpaces()
+	ensureAtlas()
+	if cgDisplayP3 == 0 {
+		t.Skip("no Display P3 color space")
+	}
+	// Alpha image converts to premultiplied Display P3.
+	rgba := image.NewNRGBA(image.Rect(0, 0, 8, 8))
+	rgba.SetNRGBA(0, 0, color.NRGBA{R: 200, G: 100, B: 50, A: 128})
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, rgba); err != nil {
+		t.Fatal(err)
+	}
+	d, err := decode(context.Background(), pngBuf.Bytes(), request{ratio: 1, still: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	converted := inSpace(d.image, cgDisplayP3)
+	if !cfEqual(cgImageGetColorSpace(converted), cgDisplayP3) {
+		Release(converted)
+		t.Fatal("alpha PNG was not converted to Display P3")
+	}
+	if alphaInfo := cgImageGetAlphaInfo(converted) & 0x1f; alphaInfo != 2 {
+		Release(converted)
+		t.Fatalf("converted alpha info = %d, want 2 (premultipliedFirst)", alphaInfo)
+	}
+	// Non-RGB target space leaves the image untouched.
+	gray := cgColorSpaceCreateWithName(constant(cgLib, "kCGColorSpaceGenericGrayGamma2_2"))
+	defer Release(gray)
+	if kept := inSpace(converted, gray); kept != converted {
+		Release(kept)
+		t.Fatal("non-RGB target space should leave image unchanged")
+	}
+	Release(converted)
+
+	// SetScreenSpace retains until replaced or closed, and ignores calls after Close.
+	host := objc.ID(objc.GetClass("CALayer")).Send(selNew)
+	defer host.Send(selRelease)
+	iv := NewImageView(host)
+	iv.SetScreenSpace(cgDisplayP3)
+	if iv.space != cgDisplayP3 {
+		t.Fatalf("iv.space = %x, want %x", iv.space, cgDisplayP3)
+	}
+	iv.SetScreenSpace(0)
+	if iv.space != 0 {
+		t.Fatalf("iv.space after reset = %x, want 0", iv.space)
+	}
+	iv.SetScreenSpace(cgDisplayP3)
+	iv.Close()
+	if iv.space != 0 {
+		t.Fatalf("iv.space after Close = %x, want 0", iv.space)
+	}
+	iv.SetScreenSpace(cgDisplayP3)
+	if iv.space != 0 {
+		t.Fatalf("iv.space after Close + SetScreenSpace = %x, want 0", iv.space)
+	}
+}

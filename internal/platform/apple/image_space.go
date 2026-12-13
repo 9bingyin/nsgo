@@ -13,7 +13,7 @@ import (
 // commits: on a Mac, 13 to 30 ms for 120 grid thumbnails in sRGB and as
 // long for a single 4000-pixel photo, against under a millisecond for
 // either already in the screen's space. A view whose backend names its
-// screen's space (ImageView.Space) has its decodes converted to it on their
+// screen's space (ImageView.SetScreenSpace) has its decodes converted to it on their
 // own goroutine instead.
 
 var (
@@ -36,6 +36,9 @@ func inSpace(img, space uintptr) uintptr {
 	if cs == 0 || cs == space || cfEqual(cs, space) || cgImageGetBitsPerComponent(img) != 8 {
 		return img
 	}
+	if cgColorSpaceModel(space) != 1 { // target bitmap context is RGB
+		return img
+	}
 	if model := cgColorSpaceModel(cs); model != 0 && model != 1 { // monochrome, RGB
 		return img
 	}
@@ -52,6 +55,9 @@ func inSpace(img, space uintptr) uintptr {
 		return img
 	}
 	w, h := cgImageGetWidth(img), cgImageGetHeight(img)
+	if w <= 0 || h <= 0 {
+		return img
+	}
 	ctx := cgBitmapContextCreate(0, uintptr(w), uintptr(h), 8, 0, space, info)
 	if ctx == 0 {
 		return img

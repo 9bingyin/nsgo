@@ -909,7 +909,7 @@ type ImageView struct {
 	// redecoding is set while the source shown decodes again at a new size:
 	// Layout leaves the view's later sizes to its landing (fetch).
 	redecoding bool
-	space      uintptr // the screen's CGColorSpace (SetScreenSpace)
+	space      uintptr // the screen's CGColorSpace (SetScreenSpace), retained
 	closed     bool
 }
 
@@ -1028,11 +1028,18 @@ func (iv *ImageView) request(ratio float64) request {
 		space: iv.space}
 }
 
-// SetScreenSpace names the CGColorSpace of the screen the view shows on,
-// which the backend keeps, before Start: decodes are converted to it off
-// the main thread, which Core Animation would otherwise do on it as the
-// image commits. 0 leaves them in their own space.
-func (iv *ImageView) SetScreenSpace(space uintptr) { iv.space = space }
+// SetScreenSpace names the CGColorSpace of the screen the view shows on
+// before Start: decodes are converted to it off the main thread, which
+// Core Animation would otherwise do on it as the image commits. 0 leaves
+// them in their own space.
+func (iv *ImageView) SetScreenSpace(space uintptr) {
+	if iv.closed || iv.space == space {
+		return
+	}
+	prev := iv.space
+	iv.space = Retain(space)
+	Release(prev)
+}
 
 // Start loads what Configure or Layout changed, for a screen of ratio
 // pixels per point. Backends call it once a batch has sized the view.
@@ -1381,6 +1388,8 @@ func (iv *ImageView) Close() {
 	iv.shown.release()
 	iv.image, iv.shown = 0, decoded{}
 	iv.shownID++
+	Release(iv.space)
+	iv.space = 0
 	if iv.mask != 0 {
 		iv.mask.Send(selRelease)
 		iv.mask = 0
