@@ -57,8 +57,9 @@ type Scope struct {
 	// it owns; nil leaves it the graph's first.
 	surf *Tree
 	// park, set on a list cell's scope, holds back what runs under it while the cell is spare.
-	park     *parking
-	disposed atomic.Bool
+	park      *parking
+	disposing bool
+	disposed  atomic.Bool
 }
 
 // parking holds back the computations under a list cell's scope while the cell is spare, as its index may name a row that is gone or another row's, and runs them when the cell shows a row again: its effects, and its memos read from outside it, for their readers. guard, the list's computation that frees and binds its cells, is brought up to date before anything under the scope runs, so a row's binding never runs with an index its list has not settled.
@@ -480,7 +481,7 @@ func (cx *Scope) adopt(child *Scope) {
 	if child.surf == nil {
 		child.surf = cx.surf
 	}
-	if cx.Disposed() {
+	if cx.disposing || cx.Disposed() {
 		child.disposed.Store(true)
 		return
 	}
@@ -504,9 +505,10 @@ func (cx *Scope) Child() *Scope {
 // cancels its Context.
 func (cx *Scope) Dispose() {
 	cx.rt.check()
-	if cx.Disposed() {
+	if cx.disposing || cx.Disposed() {
 		return
 	}
+	cx.disposing = true
 	rt := cx.rt
 	rt.batch++
 	defer func() {
@@ -533,6 +535,7 @@ func (cx *Scope) Dispose() {
 		cx.comp.unlink()
 		cx.comp.clearOnDispose()
 	}
+	cx.parent = nil
 	cx.catch = nil
 	cx.work = nil
 	cx.park = nil
@@ -606,6 +609,10 @@ func (cx *Scope) disposeOwned() {
 }
 
 func (cx *Scope) disposeDetached() {
+	if cx.disposing || cx.Disposed() {
+		return
+	}
+	cx.disposing = true
 	disp := cx.rt.beginCascadeDisposal(cx)
 	cx.disposeOwned()
 	cx.rt.endDisposal(disp)
@@ -617,6 +624,7 @@ func (cx *Scope) disposeDetached() {
 		cx.comp.unlink()
 		cx.comp.clearOnDispose()
 	}
+	cx.parent = nil
 	cx.catch = nil
 	cx.work = nil
 	cx.park = nil
@@ -1175,6 +1183,16 @@ func (c *computation) run() {
 	disp := rt.beginRerunDisposal(c)
 	c.disposeOwned()
 	rt.endDisposal(disp)
+	if c.Disposed() {
+		if end != nil {
+			end()
+			end = nil
+		}
+		rt.endCompRun(c, runTok)
+		rt.batch--
+		rt.maybeFlush()
+		return
+	}
 	c.unlink()
 	c.state = clean
 	c.notifyNeeded = false
