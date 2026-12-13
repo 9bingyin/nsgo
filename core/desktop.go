@@ -535,7 +535,7 @@ func (t *Tree) keepShownMenu() {
 		return
 	}
 	next := t.commands[last].Menu()
-	if next != nil && t.rt.menuShown == t && t.rt.menuBar == t && sameMenu(t.menuShown, next) {
+	if t.menuShown != nil && next != nil && t.rt.menuShown == t && t.rt.menuBar == t && sameMenu(t.menuShown, next) {
 		actions := make(map[uint32]menuAction, len(t.menuActions))
 		moveMenuActions(t.menuShown, next, t.menuActions, actions)
 		t.menuActions, t.menu = actions, t.menuShown

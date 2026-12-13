@@ -525,6 +525,54 @@ func TestApplicationMenuSetAgainUnchangedSendsNothing(t *testing.T) {
 	}
 }
 
+// TestApplicationMenuEmptyAfterNilSendsEmptyMenu distinguishes the platform's
+// default menu (nil) from an explicit empty menu ([]MenuItem{}), and resends
+// when an item's disabled, shortcut, or action presence changes.
+func TestApplicationMenuEmptyAfterNilSendsEmptyMenu(t *testing.T) {
+	var mode *Signal[int]
+	h := newHost(t, Size{Width: 100, Height: 100}, func(cx *Scope) Node {
+		mode = NewSignal(cx, 0)
+		cx.Effect(func() {
+			switch mode.Get() {
+			case 0:
+				cx.SetApplicationMenu(nil)
+			case 1:
+				cx.SetApplicationMenu([]MenuItem{})
+			case 2:
+				cx.SetApplicationMenu([]MenuItem{{Label: "File", Items: []MenuItem{{Label: "Open", Shortcut: "mod+o"}}}})
+			case 3:
+				cx.SetApplicationMenu([]MenuItem{{Label: "File", Items: []MenuItem{{Label: "Open", Shortcut: "mod+o", Disabled: true}}}})
+			case 4:
+				cx.SetApplicationMenu([]MenuItem{{Label: "File", Items: []MenuItem{{Label: "Open", Shortcut: "mod+shift+o", Disabled: true}}}})
+			case 5:
+				cx.SetApplicationMenu([]MenuItem{{Label: "File", Items: []MenuItem{{Label: "Open", Shortcut: "mod+shift+o", Disabled: true, OnSelect: func() {}}}}})
+			}
+		})
+		return View{}
+	})
+	menus := func() (sent [][]driver.MenuEntry) {
+		for _, it := range h.commit().Items {
+			if it.Kind == driver.ItemMenu {
+				sent = append(sent, it.Menu())
+			}
+		}
+		return sent
+	}
+	if sent := menus(); len(sent) != 1 || sent[0] != nil {
+		t.Fatalf("initial nil menu = %+v, want [nil]", sent)
+	}
+	mode.Set(1)
+	if sent := menus(); len(sent) != 1 || sent[0] == nil || len(sent[0]) != 0 {
+		t.Fatalf("empty menu after nil = %+v, want one non-nil empty menu", sent)
+	}
+	for _, next := range []int{2, 3, 4, 5} {
+		mode.Set(next)
+		if sent := menus(); len(sent) != 1 {
+			t.Fatalf("mode %d sent %d menus, want 1", next, len(sent))
+		}
+	}
+}
+
 func TestApplicationMenuStandardRolesAndRadios(t *testing.T) {
 	h := newHost(t, Size{Width: 100, Height: 100}, func(cx *Scope) Node {
 		cx.SetApplicationMenu([]MenuItem{
