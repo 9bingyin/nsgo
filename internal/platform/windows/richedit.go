@@ -1006,7 +1006,7 @@ func reHostTxScreenToClient(h *richEditHost, lppt *point) uintptr {
 }
 
 func reHostTxClientToScreen(h *richEditHost, lppt *point) uintptr {
-	if h.localToScreen(lppt) {
+	if h.compositionBoxCorner(lppt) || h.localToScreen(lppt) {
 		return 1
 	}
 	return 0

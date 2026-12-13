@@ -1132,11 +1132,19 @@ func (v *view) sinkView() core.Node {
 				v.p.OnBlur()
 			}
 		},
+		// The view draws what an input method composes at the cursor, which
+		// the sink sits on: the input method's windows go by the cursor's
+		// cell, not by the sink's own layout of the text it keeps.
+		CompositionBox: func() core.Bounds {
+			v.caret.Get()
+			return core.Bounds{Size: core.Size{Width: core.Points(v.cellW), Height: core.Points(v.cellH)}}
+		},
 		StyleFunc: func() core.Style {
 			c := v.caret.Get()
 			return core.Style{Position: core.Absolute, Left: core.Pt(c.X), Top: core.Pt(c.Y),
-				Width: core.Pt(1), Height: core.Pt(core.Points(v.cellH)), Color: clear, Background: clear,
-				SelectionColor: clear, FontSize: v.font(false, false).Size, Padding: core.Edges{}, BorderWidth: 0}
+				Width: core.Pt(sinkWidth), Height: core.Pt(core.Points(v.cellH)), Color: clear, Background: clear,
+				SelectionColor: clear, FontSize: v.font(false, false).Size, Padding: core.Edges{}, BorderWidth: 0,
+				PointerEvents: core.PointerEventsNone}
 		},
 	}
 }

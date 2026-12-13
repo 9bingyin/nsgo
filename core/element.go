@@ -488,6 +488,15 @@ type Input struct {
 	IOS IOSInputProps
 	// HideCaret draws no caret.
 	HideCaret bool
+	// CompositionBox, when set, is where the app shows what an input method
+	// composes in the field, in the field's points, as a field the app draws
+	// over itself shows it at its own caret (base/terminal's at the
+	// terminal's cursor). The input method's composition and candidate
+	// windows go by it rather than by where the field lays the composition
+	// out, so they stay put as the composition changes, as Windows Terminal
+	// answers the input method with its cursor. Windows places them by it;
+	// other platforms by the field's layout. A zero box is none.
+	CompositionBox func() Bounds
 	// SelectedRange, when set, selects its range whenever it changes.
 	SelectedRange func() TextRange
 	// InputAccessoryViewID names the InputAccessoryView shown above the

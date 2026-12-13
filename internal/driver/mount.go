@@ -1285,6 +1285,11 @@ type InputConfig struct {
 	// ReportCaretDrag asks the backend to report a keyboard's caret
 	// control via EventCaretDrag rather than moving the field's selection.
 	ReportCaretDrag bool
+	// CompositionBox is where the app shows what an input method composes
+	// in the field, in the view's points, or zero for where the field lays
+	// it out; backends that support it place the input method's windows by
+	// it (Input.CompositionBox).
+	CompositionBox Bounds
 }
 
 // Equal reports whether a and b describe the same input configuration.
@@ -1301,7 +1306,8 @@ func (a InputConfig) Equal(b InputConfig) bool {
 		a.SelectionColor == b.SelectionColor && a.CaretColor == b.CaretColor &&
 		a.AccentColor == b.AccentColor && a.HideCaret == b.HideCaret &&
 		a.HideIndicator == b.HideIndicator && a.PasteBehavior == b.PasteBehavior &&
-		a.ReportTextCommands == b.ReportTextCommands && a.ReportCaretDrag == b.ReportCaretDrag
+		a.ReportTextCommands == b.ReportTextCommands && a.ReportCaretDrag == b.ReportCaretDrag &&
+		a.CompositionBox == b.CompositionBox
 }
 
 // KeyboardType picks a software keyboard.

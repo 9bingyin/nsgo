@@ -69,6 +69,8 @@ const (
 	rangeSetText              = 4 // ITfRange
 	compositionGetRange       = 3 // ITfComposition
 	compositionEndComposition = 6 // ITfComposition
+	contextGetActiveView      = 9 // ITfContext
+	contextViewGetTextExt     = 4 // ITfContextView
 	tfESSyncReadWrite         = 0x1 | 0x6
 )
 
@@ -271,6 +273,104 @@ func TestTSFCompositionReachesField(t *testing.T) {
 			time.Sleep(200 * time.Millisecond)
 			if got := windowText(hwnd); got != title+"|nihao|"+want {
 				t.Fatalf("window title = %q, want %q", got, title+"|nihao|"+want)
+			}
+		})
+	}
+}
+
+// textExt returns where the focused context's view puts the composition's
+// range, or the selection's, as an input method asks (ITfContextView::GetTextExt).
+func (s *tsfTestService) textExt(selection bool) (r rect, err error) {
+	err = s.edit(func(context *comObject, ec uint32) error {
+		var view *comObject
+		if hr := context.call(contextGetActiveView, uintptr(unsafe.Pointer(&view))); failed(hr) || view == nil {
+			return fmt.Errorf("ITfContext::GetActiveView: %#x", uint32(hr))
+		}
+		defer view.release()
+		var rng *comObject
+		if selection {
+			var sel tfSelection
+			var fetched uint32
+			if hr := context.call(contextGetSelection, uintptr(ec), tfDefaultSelection, 1, uintptr(unsafe.Pointer(&sel)),
+				uintptr(unsafe.Pointer(&fetched))); failed(hr) || fetched == 0 || sel.rng == nil {
+				return fmt.Errorf("ITfContext::GetSelection: %#x", uint32(hr))
+			}
+			rng = sel.rng
+		} else if hr := s.composition.call(compositionGetRange, uintptr(unsafe.Pointer(&rng))); failed(hr) || rng == nil {
+			return fmt.Errorf("ITfComposition::GetRange: %#x", uint32(hr))
+		}
+		defer rng.release()
+		var clipped int32
+		if hr := view.call(contextViewGetTextExt, uintptr(ec), rng.ptr(), uintptr(unsafe.Pointer(&r)), uintptr(unsafe.Pointer(&clipped))); failed(hr) {
+			return fmt.Errorf("ITfContextView::GetTextExt: %#x", uint32(hr))
+		}
+		return nil
+	})
+	return r, err
+}
+
+// TestTSFCompositionBox composes in a field with a composition box after
+// text it keeps, as base/terminal's hidden input is, and checks that the
+// input method finds the composition, and the caret in it, at the box as it
+// changes, not where RichEdit lays it out after the text.
+func TestTSFCompositionBox(t *testing.T) {
+	if testing.Short() {
+		t.Skip("opens a window")
+	}
+	if !richEditAvailable() {
+		t.Skip("no RichEdit")
+	}
+	title := "nsgo-tsf-box"
+	box := core.Bounds{Origin: core.Point{X: 40, Y: 2}, Size: core.Size{Width: 9, Height: 18}}
+	app := func(cx *core.Scope) core.Node {
+		value, focused := core.NewSignal(cx, "kept text, wider than the box "), core.NewSignal(cx, "")
+		cx.Effect(func() { cx.SetTitle(title + focused.Get()) })
+		return core.View{Style: core.Style{Width: driver.Pt(320), Height: driver.Pt(80), Padding: driver.All(10)}, Children: []core.Node{
+			core.Input{Value: value.Get, AutoFocus: true, HideCaret: true, CompositionBox: func() core.Bounds { return box },
+				Style:    core.Style{Width: driver.Pt(1), Height: driver.Pt(22), Padding: core.Edges{}, BorderWidth: 0},
+				OnChange: func(v string) { value.Set(v) }, OnFocus: func() { focused.Set("|focus") }},
+		}}
+	}
+	hwnd := startApp(t, title, app, 320, 80)
+	waitForTitle(t, hwnd, title+"|focus", 5*time.Second)
+	var service *tsfTestService
+	var want rect
+	defer onMain(t, hwnd, func(*window) {
+		if service != nil {
+			service.close()
+		}
+	})
+	for _, text := range []string{"n", "ni", "nihao", "你好", "你好shijie"} {
+		onMain(t, hwnd, func(w *window) {
+			in := w.focusedField()
+			if in == nil || in.re == nil {
+				t.Fatal("no focused RichEdit field")
+			}
+			if service == nil {
+				var err error
+				if service, err = newTSFTestService(); err != nil {
+					t.Fatal(err)
+				}
+				in.re.setSel(1<<20, 1<<20)
+				topLeft, bottomRight, ok := in.compositionBox()
+				if !ok {
+					t.Fatal("no composition box")
+				}
+				clientToScreen.Call(w.hwnd, uintptr(unsafe.Pointer(&topLeft)))
+				clientToScreen.Call(w.hwnd, uintptr(unsafe.Pointer(&bottomRight)))
+				want = rect{topLeft.X, topLeft.Y, bottomRight.X, bottomRight.Y}
+			}
+			if err := service.compose(text); err != nil {
+				t.Fatal(err)
+			}
+			for _, selection := range []bool{false, true} {
+				got, err := service.textExt(selection)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got != want {
+					t.Errorf("composing %q, GetTextExt(selection %v) = %+v, want the box %+v", text, selection, got, want)
+				}
 			}
 		})
 	}

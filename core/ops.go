@@ -496,6 +496,9 @@ func (t *Tree) setInput(n *node, v Input) {
 		NoAutoCorrect: v.NoAutoCorrect, AutoComplete: v.AutoComplete, KeyboardAppearance: v.IOS.KeyboardAppearance,
 		HideCaret: v.HideCaret, HideIndicator: hideIndicator, PasteBehavior: v.PasteBehavior, Disabled: read(v.Disabled),
 		ReportTextCommands: v.OnTextCommand != nil, ReportCaretDrag: v.OnCaretDrag != nil}
+	if v.CompositionBox != nil {
+		in.config.CompositionBox = v.CompositionBox()
+	}
 	t.refreshBar(n)
 	in.valueFn = nil
 	if v.Value != nil {

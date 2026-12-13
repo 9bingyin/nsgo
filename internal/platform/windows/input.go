@@ -1426,21 +1426,25 @@ func (w *window) placeIME() {
 	if in == nil || w.hwnd == 0 {
 		return
 	}
-	x, y, h, ok := in.caretRect()
+	top, box, ok := in.compositionBox()
+	bottom := point{top.X, box.Y}
 	if !ok {
-		return
+		var x, y, h float32
+		if x, y, h, ok = in.caretRect(); !ok {
+			return
+		}
+		world := in.world
+		if !in.drawn {
+			b, _ := w.surfaceBounds(in.v)
+			world = translation(float64(b.Origin.X), float64(b.Origin.Y))
+		}
+		c := in.config.Content.Origin
+		px := func(lx, ly float32) point {
+			gx, gy := world.apply(float64(lx)+float64(c.X), float64(ly)+float64(c.Y))
+			return point{int32(math.Round(gx * w.scale)), int32(math.Round(gy * w.scale))}
+		}
+		top, bottom = px(x, y), px(x, y+h)
 	}
-	world := in.world
-	if !in.drawn {
-		b, _ := w.surfaceBounds(in.v)
-		world = translation(float64(b.Origin.X), float64(b.Origin.Y))
-	}
-	c := in.config.Content.Origin
-	px := func(lx, ly float32) point {
-		gx, gy := world.apply(float64(lx)+float64(c.X), float64(ly)+float64(c.Y))
-		return point{int32(math.Round(gx * w.scale)), int32(math.Round(gy * w.scale))}
-	}
-	top, bottom := px(x, y), px(x, y+h)
 	w.withContext(func(himc uintptr) {
 		comp := compositionForm{style: cfsPoint, pos: top}
 		// The candidates go below the caret, never over it.

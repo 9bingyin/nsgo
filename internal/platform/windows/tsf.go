@@ -21,6 +21,7 @@ package windows
 // what its terminated composition left before it reports the blur.
 
 import (
+	"math"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -570,4 +571,62 @@ func (in *textInput) applyTSFComposition(ended bool) {
 	in.compose()
 	w.invalidate()
 	w.placeIME()
+}
+
+// The place of the input method's windows, by the app's composition box.
+//
+// A field the app draws over, such as base/terminal's hidden input, shows
+// what an input method composes where the app draws it, at
+// InputConfig.CompositionBox, not where RichEdit lays the field's text out,
+// which can have text the app keeps, scroll, and take other fonts. RichEdit
+// answers TSF's ITfContextView::GetTextExt and GetScreenExt, which input
+// methods place their windows by, through ITextHost::TxClientToScreen: the
+// range's top-left corner and then its bottom-right, in its client pixels.
+// So the host maps what is above the middle of the caret's line to the
+// box's top-left corner and what is below to its bottom-right, and the
+// input method reads the box, whatever range it asks about, as Windows
+// Terminal answers GetTextExt with its cursor: its windows stay put as the
+// composition changes. IMM32's windows go by the box as well (placeIME).
+
+// compositionBox returns the field's composition box in window pixels.
+func (in *textInput) compositionBox() (topLeft, bottomRight point, ok bool) {
+	b := in.config.CompositionBox
+	if b.Size.Width <= 0 && b.Size.Height <= 0 || in.w == nil {
+		return point{}, point{}, false
+	}
+	world := in.world
+	if !in.drawn {
+		v, _ := in.w.surfaceBounds(in.v)
+		world = translation(float64(v.Origin.X), float64(v.Origin.Y))
+	}
+	px := func(x, y driver.Points) point {
+		gx, gy := world.apply(float64(x), float64(y))
+		return point{int32(math.Round(gx * in.w.scale)), int32(math.Round(gy * in.w.scale))}
+	}
+	o := b.Origin
+	return px(o.X, o.Y), px(o.X+b.Size.Width, o.Y+b.Size.Height), true
+}
+
+// compositionBoxCorner maps the RichEdit client point pt to the screen
+// corner of the field's composition box it stands for, and reports whether
+// the field has one.
+func (h *richEditHost) compositionBoxCorner(pt *point) bool {
+	if pt == nil || h == nil || h.in == nil || h.in.w == nil || h.in.w.hwnd == 0 {
+		return false
+	}
+	topLeft, bottomRight, ok := h.in.compositionBox()
+	if !ok {
+		return false
+	}
+	middle := h.clientRect().Bottom / 2
+	if h.caret.hasPos && h.caret.h > 0 {
+		middle = h.caret.y + h.caret.h/2
+	}
+	if pt.Y < middle {
+		*pt = topLeft
+	} else {
+		*pt = bottomRight
+	}
+	r, _, _ := clientToScreen.Call(h.in.w.hwnd, uintptr(unsafe.Pointer(pt)))
+	return r != 0
 }

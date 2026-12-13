@@ -2836,6 +2836,14 @@ func (t *Tree) mountInput(cx *Scope, parent *node, v Input) {
 			t.markResolve(n) // a multiline field measures it
 		})
 	}
+	if v.CompositionBox != nil {
+		cx.renderEffect(func() {
+			if b := v.CompositionBox(); b != in.config.CompositionBox {
+				in.config.CompositionBox = b
+				t.touch(n)
+			}
+		})
+	}
 	if v.ReadonlyFunc != nil {
 		cx.renderEffect(func() {
 			if r := v.ReadonlyFunc(); r != in.config.Readonly {
