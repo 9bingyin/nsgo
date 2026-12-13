@@ -473,6 +473,58 @@ func TestApplicationMenuSetAgainKeepsTheBar(t *testing.T) {
 	}
 }
 
+// TestApplicationMenuSetAgainUnchangedSendsNothing keeps the menu the
+// platform shows when an effect sets it again for a change it doesn't
+// show: choosing an item by its shown ID runs the callback set last.
+func TestApplicationMenuSetAgainUnchangedSendsNothing(t *testing.T) {
+	var photo, checked *Signal[int]
+	var chose []int
+	h := newHost(t, Size{Width: 100, Height: 100}, func(cx *Scope) Node {
+		photo, checked = NewSignal(cx, 1), NewSignal(cx, 0)
+		cx.Effect(func() {
+			p := photo.Get()
+			cx.SetApplicationMenu([]MenuItem{
+				{Label: "App", Items: []MenuItem{{Role: MenuQuit}}},
+				{Label: "Photo", Items: []MenuItem{
+					{Label: "Rotate", Shortcut: "]", OnSelect: func() { chose = append(chose, p) }},
+					{Label: "Inspector", Checked: checked.Get() == 1, OnSelect: func() {}},
+				}},
+			})
+		})
+		return View{}
+	})
+	menus := func() (sent [][]driver.MenuEntry) {
+		for _, it := range h.commit().Items {
+			if it.Kind == driver.ItemMenu {
+				sent = append(sent, it.Menu())
+			}
+		}
+		return sent
+	}
+	first := menus()
+	if len(first) != 1 {
+		t.Fatalf("menus sent first = %d, want 1", len(first))
+	}
+	rotate := first[0][1].Items[0].ID
+	photo.Set(2)
+	if sent := menus(); len(sent) != 0 {
+		t.Fatalf("menus sent again unchanged: %d, want none", len(sent))
+	}
+	h.tree.Dispatch(driver.Event{Kind: driver.EventMenu, Count: rotate})
+	if !slices.Equal(chose, []int{2}) {
+		t.Fatalf("chose %v by the shown ID, want the callback set last", chose)
+	}
+	checked.Set(1)
+	sent := menus()
+	if len(sent) != 1 || !sent[0][1].Items[1].Checked {
+		t.Fatalf("menus sent with a check changed = %+v, want the new one", sent)
+	}
+	h.tree.Dispatch(driver.Event{Kind: driver.EventMenu, Count: sent[0][1].Items[0].ID})
+	if !slices.Equal(chose, []int{2, 2}) {
+		t.Fatalf("chose %v after the check, want [2 2]", chose)
+	}
+}
+
 func TestApplicationMenuStandardRolesAndRadios(t *testing.T) {
 	h := newHost(t, Size{Width: 100, Height: 100}, func(cx *Scope) Node {
 		cx.SetApplicationMenu([]MenuItem{

@@ -469,6 +469,7 @@ func (t *Tree) commitRound() {
 	}
 	t.emitPageHead()
 	t.emitHistory()
+	t.keepShownMenu()
 	t.items = append(t.items, t.commands...)
 	clear(t.commands)
 	t.commands = t.commands[:0]
@@ -603,6 +604,7 @@ func (t *Tree) commitFastTexts() bool {
 	t.emitStatusBar()
 	t.emitPageHead()
 	if len(t.commands) > 0 {
+		t.keepShownMenu()
 		t.items = append(t.items, t.commands...)
 		clear(t.commands)
 		t.commands = t.commands[:0]

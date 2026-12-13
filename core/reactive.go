@@ -407,7 +407,9 @@ type runtime struct {
 	// globalKeys are the bindings made with KeyOptions.AllSurfaces, which every tree opened takes.
 	globalKeys []*globalKey
 	// menuBar is the tree that set the application menu last, whose menu macOS's menu bar shows (menuHasKey).
-	menuBar   *Tree
+	menuBar *Tree
+	// menuShown is the tree whose application menu the platform was sent last (keepShownMenu).
+	menuShown *Tree
 	menuOrder uint64
 	// overlay is the overlay over other apps opened last (OpenOverlay).
 	overlay *Window

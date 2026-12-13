@@ -166,6 +166,7 @@ type Tree struct {
 	alertID      uint32
 	menuActions  map[uint32]menuAction
 	menu         []driver.MenuEntry // the application menu set, nil for the platform's default (menuHasKey)
+	menuShown    []driver.MenuEntry // the application menu last sent to the platform, which keeps its IDs (keepShownMenu)
 	popup        popupMenu
 	menuID       uint32
 	menuGen      uint32
