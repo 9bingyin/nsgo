@@ -87,6 +87,7 @@ type view struct {
 	// of buffer; hint is a text view's placeholder label.
 	entry, textView, buffer, hint, vadj uintptr
 	langTag, keepAllTag                 uintptr
+	riseTags                            map[int32]uintptr
 	editorPlaceholder                   editorPlaceholderState
 	provider                            uintptr // the editor's CSS, for the display
 	editorNum                           uint64  // names the editor's widgets for its CSS (editorName)

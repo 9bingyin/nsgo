@@ -94,6 +94,7 @@ var (
 )
 
 func bindEditing() {
+	bindEditorFont()
 	for _, f := range []struct {
 		fn   any
 		name string
@@ -325,9 +326,10 @@ func (w *window) configure(v *view, in *driver.InputConfig) {
 		gtkLabelSetText(v.hint, cstr(in.Placeholder))
 		gtkLabelSetXalign(v.hint, x)
 		setWidgetLanguage(v.hint, in.Style.Font.Language, in.Placeholder, true)
-		w.applyBufferLanguage(v)
+		text := w.editorText(v)
+		w.applyBufferStyle(v, text)
 		w.updateEditorPlaceholder(v)
-		w.updateHint(v)
+		v.showHint(text)
 	} else {
 		directTree(v.entry, dir)
 		gtkEntrySetPlaceholderText(v.entry, cstr(in.Placeholder))
@@ -524,6 +526,7 @@ func (w *window) dropEditor(v *view) {
 	v.textView, v.buffer, v.vadj = 0, 0, 0
 	v.editorFocusable = false
 	v.langTag, v.keepAllTag = 0, 0
+	v.riseTags = nil
 	v.editorPlaceholder.reset()
 }
 
@@ -558,15 +561,12 @@ func setWidgetLanguage(widget uintptr, language, text string, label bool) {
 	pangoAttrListUnref(list)
 }
 
-// applyBufferLanguage applies v's Style.Language (and Korean word-break:
-// keep-all tags) across v's GtkTextBuffer.
-func (w *window) applyBufferLanguage(v *view) {
-	if v.buffer == 0 {
-		return
-	}
+// applyBufferStyle updates language, word breaks and baselines after edits and reflow.
+func (w *window) applyBufferStyle(v *view, text string) {
 	lang := v.input.Style.Font.Language
 	var start, end textIter
 	gtkTextBufferGetBounds(v.buffer, &start, &end)
+	w.alignBuffer(v, text, &start, &end)
 	if lang != "" {
 		if v.langTag == 0 {
 			tag := gtkTextTagNew(nil)
@@ -584,7 +584,7 @@ func (w *window) applyBufferLanguage(v *view) {
 		gtkTextBufferRemoveTag(v.buffer, v.keepAllTag, &start, &end)
 	}
 	if driver.KeepAllWords(lang) {
-		ranges := keepAllRuneRanges(w.editorText(v))
+		ranges := keepAllRuneRanges(text)
 		if len(ranges) > 0 {
 			if v.keepAllTag == 0 {
 				tag := gtkTextTagNew(nil)
@@ -657,8 +657,12 @@ func (w *window) setText(v *view, text string) {
 // updateHint shows a text view's placeholder while its text and IME preedit are empty.
 func (w *window) updateHint(v *view) {
 	if v.hint != 0 {
-		gtkWidgetSetVisible(v.hint, boolInt(shouldShowHint(v.input.Placeholder, w.editorText(v), v.preedit.Active())))
+		v.showHint(w.editorText(v))
 	}
+}
+
+func (v *view) showHint(text string) {
+	gtkWidgetSetVisible(v.hint, boolInt(shouldShowHint(v.input.Placeholder, text, v.preedit.Active())))
 }
 
 // setValue sets an input's text unless the user edited it after edit
@@ -736,11 +740,15 @@ func (w *window) reportSelection(v *view) {
 
 // edited reports the user's edit.
 func (w *window) edited(v *view) {
-	w.updateHint(v)
+	text := w.editorText(v)
+	if v.buffer != 0 {
+		w.applyBufferStyle(v, text)
+		v.showHint(text)
+	}
 	if v.setting {
 		return
 	}
-	if v.fs.Edited(w.editorText(v)) {
+	if v.fs.Edited(text) {
 		v.preedit.Edited()
 	}
 	w.reportSelection(v)
@@ -913,7 +921,6 @@ func preeditCallback(widget uintptr, preedit uintptr, data uintptr) {
 
 func bufferChangedCallback(buffer uintptr, data uintptr) {
 	if w, v := editorOf(buffer, data); v != nil {
-		w.applyBufferLanguage(v)
 		w.edited(v)
 	}
 }

@@ -290,6 +290,10 @@ func (w *window) snapshotChildWidget(v *view, c, snap uintptr) {
 		gtkSnapshotRestore(snap)
 		return
 	}
+	if (c == v.entry || c == v.hint) && pangoFontMapReloadFont != nil {
+		w.snapshotEditor(v.widget, c, snap)
+		return
+	}
 	gtkWidgetSnapshotChild(v.widget, c, snap)
 }
 

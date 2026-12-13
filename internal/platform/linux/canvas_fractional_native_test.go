@@ -82,7 +82,10 @@ func renderNodeGSK(node uintptr, scale float64, pw, ph int) *image.RGBA {
 	if !gtkDisplayReady() {
 		return nil
 	}
-	renderer := trayRenderer()
+	return renderWithRenderer(trayRenderer(), node, scale, pw, ph)
+}
+
+func renderWithRenderer(renderer, node uintptr, scale float64, pw, ph int) *image.RGBA {
 	if renderer == 0 {
 		return nil
 	}

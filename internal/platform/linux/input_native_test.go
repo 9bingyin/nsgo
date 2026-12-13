@@ -162,6 +162,111 @@ func TestTextViewTakesTheLineHeight(t *testing.T) {
 	})
 }
 
+// Compare the ink rather than the top of each widget. The editor may
+// round a line's position, but both scripts should move together.
+func TestMultilineInputSharesTextBaseline(t *testing.T) {
+	if testing.Short() {
+		t.Skip("opens a window")
+	}
+	const sample = "中文        E"
+	const row = 88
+	title := "nsgo-input-baseline"
+	style := core.Style{Width: driver.Pt(360), Height: driver.Pt(row), FontSize: 42, LineHeight: 68, Color: driver.RGB(0), TextAlignVertical: core.TextAlignVerticalTop}
+	app := func(cx *core.Scope) core.Node {
+		cx.SetTitle(title)
+		return core.View{Style: core.Style{FlexGrow: 1, Background: driver.RGB(0xffffff)}, Children: []core.Node{
+			core.Text{Content: sample, Style: style},
+			core.Input{Multiline: true, DefaultValue: sample, HideCaret: true, Style: style},
+		}}
+	}
+	w := startTestWindow(t, app, Options{Title: title, Width: 400, Height: 260})
+	waitForTitle(t, w, title)
+	// Split at the wide gap between the two scripts.
+	bottom := func(p pixels, y0, x0, x1 int) int {
+		for y := row - 1; y >= 0; y-- {
+			for x := x0; x < x1; x++ {
+				if p.at(x, y+y0)[1] < 128 {
+					return y
+				}
+			}
+		}
+		return -1
+	}
+	var delta [2]int
+	waitPixels(t, w, "both scripts in the text and the input", func(p pixels) bool {
+		if p.width < 360 || p.height < 2*row || p.at(0, 0)[1] < 240 {
+			return false
+		}
+		for i := range delta {
+			han, latin := bottom(p, row*i, 0, 120), bottom(p, row*i, 120, 360)
+			if han < 0 || latin < 0 {
+				return false
+			}
+			delta[i] = han - latin
+		}
+		return true
+	})
+	if d := delta[1] - delta[0]; d < -1 || d > 1 {
+		t.Errorf("Latin baseline above Han ink by %d px in Text and %d px in Input", delta[0], delta[1])
+	}
+}
+
+// A software snapshot can miss a clipped cap in the GPU glyph cache.
+// Compare the same letter rendered by the window's renderer at 150%.
+func TestMultilineInputKeepsCapHeight(t *testing.T) {
+	if testing.Short() {
+		t.Skip("opens a window")
+	}
+	const title = "nsgo-input-cap"
+	style := core.Style{Width: driver.Pt(100), Height: driver.Pt(40), FontSize: 14, LineHeight: 20, Color: driver.RGB(0), TextAlignVertical: core.TextAlignVerticalTop}
+	w := startTestWindow(t, func(cx *core.Scope) core.Node {
+		cx.SetTitle(title)
+		return core.View{Style: core.Style{FlexGrow: 1, Background: driver.RGB(0xffffff)}, Children: []core.Node{
+			core.Text{Content: "E", Style: style},
+			core.Input{Multiline: true, DefaultValue: "E", HideCaret: true, Style: style},
+		}}
+	}, Options{Title: title, Width: 320, Height: 200})
+	waitForTitle(t, w, title)
+	if _, err := purego.Dlsym(gtkLib, "gsk_render_replay_new"); err != nil {
+		t.Skip("requires GTK render replay")
+	}
+	var heights [2]int
+	waitFrameCondition(t, "both capital letters at 150%", func() bool {
+		w.onLoop(t, func() {
+			bindEffects()
+			paintable := gtkWidgetPaintableNew(w.surface)
+			defer gObjectUnref(paintable)
+			snap := gtkSnapshotNew()
+			gdkPaintableSnapshot(paintable, snap, float64(gtkWidgetGetWidth(w.surface)), float64(gtkWidgetGetHeight(w.surface)))
+			node := gtkSnapshotFreeToNode(snap)
+			if node == 0 {
+				return
+			}
+			defer gskRenderNodeUnref(node)
+			img := renderWithRenderer(gtkNativeGetRenderer(gtkWidgetGetNative(w.surface)), node, 1.5, 60, 120)
+			if img == nil {
+				return
+			}
+			for i := range heights {
+				top, bottom := 60, -1
+				for y := range 60 {
+					for x := range 60 {
+						if img.RGBAAt(x, y+60*i).G < 224 {
+							top, bottom = min(top, y), max(bottom, y)
+							break
+						}
+					}
+				}
+				heights[i] = bottom - top + 1
+			}
+		})
+		return heights[0] > 0 && heights[1] > 0
+	})
+	if heights[0] != heights[1] {
+		t.Errorf("at 150%%, E spans %d px in Text and %d px in Input", heights[0], heights[1])
+	}
+}
+
 // TestKeysCaretAndPasteInAField focuses a field that reports its caret
 // and pastes: a plain key binding leaves the field its typing, one that
 // asks fires there and once while held, the caret is reported, and a
