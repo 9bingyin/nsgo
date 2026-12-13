@@ -1200,7 +1200,7 @@ func (iv *ImageView) fetch(ctx context.Context, n int, src driver.ImageSource, r
 		case quiet:
 			iv.show(img, true, 0)
 			// The view may have changed size while this decoded.
-			if iv.outgrown() {
+			if iv.bounds != r.view && iv.outgrown() {
 				iv.pending, iv.quiet = true, true
 				iv.Start(iv.ratio)
 			}

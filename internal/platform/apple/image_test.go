@@ -1340,4 +1340,39 @@ func TestImageViewDecodesOneSizeAtATime(t *testing.T) {
 	if n := iv.load - loads; n != 2 {
 		t.Fatalf("%d decodes reached the view's size, want 2", n)
 	}
+
+	// A source whose decoded pixels stay larger than request.maxPixels (such as
+	// an SVG rasterized by cover) must not redecode in a loop once its decode
+	// lands at the same view size.
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="red"/></svg>`)
+	ivSVG := NewImageView(host)
+	defer ivSVG.Close()
+	ivSVG.Dispatch = func(driver.Event) {}
+	ivSVG.Configure(&driver.ImageConfig{Source: driver.ImageSource{Data: svg}, ResizeMode: driver.Contain})
+	ivSVG.Layout(CGSize{Width: 100, Height: 50})
+	ivSVG.Start(1)
+	for deadline := time.Now().Add(10 * time.Second); ivSVG.image == 0; {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for initial SVG decode")
+		}
+		runMain()
+		time.Sleep(time.Millisecond)
+	}
+	svgLoads := ivSVG.load
+	svgShown := ivSVG.shownID
+	ivSVG.Layout(CGSize{Width: 102, Height: 51})
+	ivSVG.Start(1)
+	for deadline := time.Now().Add(10 * time.Second); ivSVG.shownID == svgShown; {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out waiting for SVG redecode")
+		}
+		runMain()
+		time.Sleep(time.Millisecond)
+	}
+	if n := ivSVG.load - svgLoads; n != 1 {
+		t.Fatalf("SVG redecode started %d loads at an unchanged size, want 1", n)
+	}
+	if ivSVG.redecoding {
+		t.Fatal("SVG view stayed redecoding after its decode landed at the same size")
+	}
 }
