@@ -827,3 +827,26 @@ func (t *imeContextTracker) sync(want bool) bool {
 	t.enabled = want
 	return true
 }
+
+// compositionBoxSinkWidth is the layout width, in DIPs, given to a hidden or
+// point-wide single-line RichEdit field that draws its own composition
+// (InputConfig.CompositionBox), so RichEdit never scrolls horizontally as
+// kept text accumulates. A scrolled field lays itself out again as it draws,
+// and Windows' input methods, told the layout changed, re-query the
+// composition's place each frame, which keeps some from committing.
+const compositionBoxSinkWidth = 8192
+
+// hasCompositionBox reports whether b names a valid non-zero composition box.
+func hasCompositionBox(b driver.Bounds) bool {
+	return b.Size.Width >= 0 && b.Size.Height >= 0 && (b.Size.Width > 0 || b.Size.Height > 0)
+}
+
+// richEditLayoutWidth returns the client width, in DIPs, to report to
+// windowless RichEdit for a field of view width w.
+func richEditLayoutWidth(cfg driver.InputConfig, w float32) float32 {
+	w = max(w, 1)
+	if !cfg.Multiline && hasCompositionBox(cfg.CompositionBox) && (!textColorPaints(cfg.Style.Color) || w <= 2) {
+		return max(w, compositionBoxSinkWidth)
+	}
+	return w
+}

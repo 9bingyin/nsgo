@@ -52,11 +52,3 @@ func utf16Byte(s string, units int) int {
 	}
 	return len(s)
 }
-
-// sinkWidth is the width of the sink, in points: wider than all it keeps
-// (flushSink empties it past 256 bytes), so RichEdit never scrolls it. A
-// field scrolled to its caret lays itself out again as it draws, and
-// Windows' input methods, told the layout changed, ask again where the
-// composition is in an edit session each frame, which leaves some unable
-// to commit.
-const sinkWidth = 8192

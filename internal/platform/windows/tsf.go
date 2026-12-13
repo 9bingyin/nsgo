@@ -591,17 +591,25 @@ func (in *textInput) applyTSFComposition(ended bool) {
 // compositionBox returns the field's composition box in window pixels.
 func (in *textInput) compositionBox() (topLeft, bottomRight point, ok bool) {
 	b := in.config.CompositionBox
-	if b.Size.Width <= 0 && b.Size.Height <= 0 || in.w == nil {
+	if !hasCompositionBox(b) || in.w == nil {
 		return point{}, point{}, false
 	}
 	world := in.world
 	if !in.drawn {
-		v, _ := in.w.surfaceBounds(in.v)
-		world = translation(float64(v.Origin.X), float64(v.Origin.Y))
+		if in.v != nil {
+			v, _ := in.w.surfaceBounds(in.v)
+			world = translation(float64(v.Origin.X), float64(v.Origin.Y))
+		} else {
+			world = identity
+		}
+	}
+	scale := in.w.scale
+	if scale <= 0 {
+		scale = 1
 	}
 	px := func(x, y driver.Points) point {
 		gx, gy := world.apply(float64(x), float64(y))
-		return point{int32(math.Round(gx * in.w.scale)), int32(math.Round(gy * in.w.scale))}
+		return point{int32(math.Round(gx * scale)), int32(math.Round(gy * scale))}
 	}
 	o := b.Origin
 	return px(o.X, o.Y), px(o.X+b.Size.Width, o.Y+b.Size.Height), true
@@ -618,15 +626,18 @@ func (h *richEditHost) compositionBoxCorner(pt *point) bool {
 	if !ok {
 		return false
 	}
-	middle := h.clientRect().Bottom / 2
+	middle := max(h.clientRect().Bottom/2, 1)
 	if h.caret.hasPos && h.caret.h > 0 {
 		middle = h.caret.y + h.caret.h/2
 	}
+	corner := bottomRight
 	if pt.Y < middle {
-		*pt = topLeft
-	} else {
-		*pt = bottomRight
+		corner = topLeft
 	}
-	r, _, _ := clientToScreen.Call(h.in.w.hwnd, uintptr(unsafe.Pointer(pt)))
-	return r != 0
+	r, _, _ := clientToScreen.Call(h.in.w.hwnd, uintptr(unsafe.Pointer(&corner)))
+	if r == 0 {
+		return false
+	}
+	*pt = corner
+	return true
 }

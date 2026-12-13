@@ -1428,7 +1428,10 @@ func (w *window) placeIME() {
 	}
 	top, box, ok := in.compositionBox()
 	bottom := point{top.X, box.Y}
-	if !ok {
+	right := top.X + 1
+	if ok {
+		right = max(box.X, right)
+	} else {
 		var x, y, h float32
 		if x, y, h, ok = in.caretRect(); !ok {
 			return
@@ -1444,11 +1447,12 @@ func (w *window) placeIME() {
 			return point{int32(math.Round(gx * w.scale)), int32(math.Round(gy * w.scale))}
 		}
 		top, bottom = px(x, y), px(x, y+h)
+		right = top.X + 1
 	}
 	w.withContext(func(himc uintptr) {
 		comp := compositionForm{style: cfsPoint, pos: top}
 		// The candidates go below the caret, never over it.
-		cand := candidateForm{style: cfsExclude, pos: bottom, area: rect{top.X, top.Y, top.X + 1, bottom.Y}}
+		cand := candidateForm{style: cfsExclude, pos: bottom, area: rect{top.X, top.Y, right, bottom.Y}}
 		immSetCompositionWindow.Call(himc, uintptr(unsafe.Pointer(&comp)))
 		immSetCandidateWindow.Call(himc, uintptr(unsafe.Pointer(&cand)))
 	})

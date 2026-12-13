@@ -363,6 +363,11 @@ func TestTSFCompositionBox(t *testing.T) {
 			if err := service.compose(text); err != nil {
 				t.Fatal(err)
 			}
+			var scroll point
+			in.re.sendMessage(emGetScrollPos, 0, uintptr(unsafe.Pointer(&scroll)))
+			if scroll.X != 0 {
+				t.Errorf("composing %q, horizontal scroll = %d, want 0", text, scroll.X)
+			}
 			for _, selection := range []bool{false, true} {
 				got, err := service.textExt(selection)
 				if err != nil {

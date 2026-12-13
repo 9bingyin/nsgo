@@ -151,7 +151,7 @@ func (p View) Render(cx *core.Scope) core.Node {
 		rev: core.NewSignal(cx, 0), sink: core.NewSignal(cx, ""), composing: core.NewSignal(cx, ""),
 		clauses: core.NewSignalFunc(cx, []core.CompositionClause(nil), slices.Equal),
 		focused: core.NewSignal(cx, false), content: core.NewSignal(cx, core.Points(0)),
-		caret: core.NewSignal(cx, core.Point{}), sinkRef: &core.Ref{}, scrollRef: &core.Ref{},
+		caret: core.NewSignal(cx, core.Bounds{Size: core.Size{Width: 8, Height: 16}}), sinkRef: &core.Ref{}, scrollRef: &core.Ref{},
 		selected: core.NewSignal(cx, false), ctrlOn: core.NewSignal(cx, false), altOn: core.NewSignal(cx, false),
 		linkOn:   core.NewSignal(cx, false),
 		fontSize: core.NewSignal(cx, configuredFontSize(p.Font)),
@@ -261,9 +261,9 @@ type view struct {
 	cursorAlpha     *core.AnimatedValue
 	fontSize        *core.Signal[core.Points]
 	gridSize        *core.Signal[[2]int]
-	// content is the scroll layer's height, caret the sink's place.
+	// content is the scroll layer's height, caret the cursor's cell.
 	content            *core.Signal[core.Points]
-	caret              *core.Signal[core.Point]
+	caret              *core.Signal[core.Bounds]
 	sinkRef, scrollRef *core.Ref
 	// selected says whether text is selected (Ref.Selected); ctrlOn and
 	// altOn are Control and Alt latched on the key bar for the next key.
@@ -667,7 +667,7 @@ type frame struct {
 	altScreen bool
 	anySel    bool
 	cursor    vt.Cursor
-	caret     core.Point
+	caret     core.Bounds
 	hasCaret  bool
 	// composing is what an input method composes.
 	composing string
@@ -859,7 +859,10 @@ func (f *frame) paint(size core.Size) {
 			}
 		}
 		d.Restore()
-		f.caret, f.hasCaret = core.Point{X: core.Points(x), Y: core.Points(y)}, true
+		f.caret, f.hasCaret = core.Bounds{
+			Origin: core.Point{X: core.Points(x), Y: core.Points(y)},
+			Size:   core.Size{Width: core.Points(cw), Height: core.Points(ch)},
+		}, true
 		// What an input method composes shows at the cursor, over the
 		// cells it will take: the sink shows nothing.
 		if text := f.composing; text != "" {
@@ -1136,13 +1139,12 @@ func (v *view) sinkView() core.Node {
 		// the sink sits on: the input method's windows go by the cursor's
 		// cell, not by the sink's own layout of the text it keeps.
 		CompositionBox: func() core.Bounds {
-			v.caret.Get()
-			return core.Bounds{Size: core.Size{Width: core.Points(v.cellW), Height: core.Points(v.cellH)}}
+			return core.Bounds{Size: v.caret.Get().Size}
 		},
 		StyleFunc: func() core.Style {
 			c := v.caret.Get()
-			return core.Style{Position: core.Absolute, Left: core.Pt(c.X), Top: core.Pt(c.Y),
-				Width: core.Pt(sinkWidth), Height: core.Pt(core.Points(v.cellH)), Color: clear, Background: clear,
+			return core.Style{Position: core.Absolute, Left: core.Pt(c.Origin.X), Top: core.Pt(c.Origin.Y),
+				Width: core.Pt(1), Height: core.Pt(c.Size.Height), Color: clear, Background: clear,
 				SelectionColor: clear, FontSize: v.font(false, false).Size, Padding: core.Edges{}, BorderWidth: 0,
 				PointerEvents: core.PointerEventsNone}
 		},

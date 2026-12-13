@@ -401,3 +401,32 @@ func TestInputTextCommandDispatch(t *testing.T) {
 		t.Fatalf("cmds = %v, want [moveToBeginningOfParagraph: deleteToEndOfParagraph:]", cmds)
 	}
 }
+
+func TestInputCompositionBoxFollowsSignal(t *testing.T) {
+	var box *Signal[Bounds]
+	h := newHost(t, Size{Width: 200, Height: 100}, func(cx *Scope) Node {
+		box = NewSignal(cx, Bounds{Origin: Point{X: 12, Y: 4}, Size: Size{Width: 8, Height: 16}})
+		return Input{TestID: "in", CompositionBox: box.Get}
+	})
+	sent := func(b *driver.MountBatch) (Bounds, bool) {
+		for _, it := range b.Items {
+			if it.Kind == driver.ItemInput {
+				return it.Input().CompositionBox, true
+			}
+		}
+		return Bounds{}, false
+	}
+	want1 := Bounds{Origin: Point{X: 12, Y: 4}, Size: Size{Width: 8, Height: 16}}
+	if got, ok := sent(h.commit()); !ok || got != want1 {
+		t.Fatalf("initial CompositionBox = %+v (ok=%v), want %+v", got, ok, want1)
+	}
+	want2 := Bounds{Origin: Point{X: 20, Y: 4}, Size: Size{Width: 10, Height: 20}}
+	box.Set(want2)
+	if got, ok := sent(h.commit()); !ok || got != want2 {
+		t.Fatalf("updated CompositionBox = %+v (ok=%v), want %+v", got, ok, want2)
+	}
+	box.Set(Bounds{})
+	if got, ok := sent(h.commit()); !ok || got != (Bounds{}) {
+		t.Fatalf("cleared CompositionBox = %+v (ok=%v), want zero", got, ok)
+	}
+}

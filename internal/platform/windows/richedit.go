@@ -175,7 +175,7 @@ func newRichEditHost(in *textInput) *richEditHost {
 	h := &richEditHost{
 		vtbl:   &richEditHostVtbl,
 		in:     in,
-		width:  max(in.width, 1),
+		width:  richEditLayoutWidth(in.config, in.width),
 		height: max(in.height, 1),
 	}
 	h.cf = buildCharFormat2W(in.config, fontName(in.config.Style.Font.Family))
@@ -439,7 +439,11 @@ func (h *richEditHost) resize(width, height float32) {
 	if h == nil || h.ts2 == nil {
 		return
 	}
-	w := max(width, 1)
+	var cfg driver.InputConfig
+	if h.in != nil {
+		cfg = h.in.config
+	}
+	w := richEditLayoutWidth(cfg, width)
 	ht := max(height, 1)
 	if w == h.width && ht == h.height {
 		return

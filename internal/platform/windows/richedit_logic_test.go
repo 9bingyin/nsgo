@@ -1,6 +1,7 @@
 package windows
 
 import (
+	"math"
 	"testing"
 	"unicode/utf16"
 	"unsafe"
@@ -440,5 +441,50 @@ func TestIMEContextTrackerTransitions(t *testing.T) {
 	// Re-focusing an editable field re-associates the IME context.
 	if !tr.sync(true) || !tr.enabled {
 		t.Fatalf("sync(true) after blur = (%+v), want changed=true enabled=true", tr)
+	}
+}
+
+func TestHasCompositionBox(t *testing.T) {
+	nan := driver.Points(math.NaN())
+	for _, tc := range []struct {
+		name string
+		box  driver.Bounds
+		want bool
+	}{
+		{"zero", driver.Bounds{}, false},
+		{"origin-only", driver.Bounds{Origin: driver.Point{X: 10, Y: 20}}, false},
+		{"cell", driver.Bounds{Size: driver.Size{Width: 9, Height: 18}}, true},
+		{"zero-width-caret", driver.Bounds{Origin: driver.Point{X: 4}, Size: driver.Size{Height: 18}}, true},
+		{"negative-width", driver.Bounds{Size: driver.Size{Width: -4, Height: 18}}, false},
+		{"negative-height", driver.Bounds{Size: driver.Size{Width: 9, Height: -1}}, false},
+		{"nan-width", driver.Bounds{Size: driver.Size{Width: nan, Height: 18}}, false},
+	} {
+		if got := hasCompositionBox(tc.box); got != tc.want {
+			t.Errorf("%s: hasCompositionBox(%+v) = %v, want %v", tc.name, tc.box, got, tc.want)
+		}
+	}
+}
+
+func TestRichEditLayoutWidth(t *testing.T) {
+	box := driver.Bounds{Size: driver.Size{Width: 9, Height: 18}}
+	opaque := driver.TextStyle{Color: 0x000000ff}
+	clear := driver.TextStyle{Color: 0xffffff00}
+	for _, tc := range []struct {
+		name string
+		cfg  driver.InputConfig
+		w    float32
+		want float32
+	}{
+		{"plain", driver.InputConfig{Style: opaque}, 200, 200},
+		{"plain-point-wide", driver.InputConfig{Style: opaque}, 1, 1},
+		{"visible-wide-with-box", driver.InputConfig{Style: opaque, CompositionBox: box}, 200, 200},
+		{"point-wide-with-box", driver.InputConfig{Style: opaque, CompositionBox: box}, 1, compositionBoxSinkWidth},
+		{"hidden-with-box", driver.InputConfig{Style: clear, CompositionBox: box}, 120, compositionBoxSinkWidth},
+		{"multiline-with-box", driver.InputConfig{Multiline: true, Style: clear, CompositionBox: box}, 1, 1},
+		{"hidden-no-box", driver.InputConfig{Style: clear}, 1, 1},
+	} {
+		if got := richEditLayoutWidth(tc.cfg, tc.w); got != tc.want {
+			t.Errorf("%s: richEditLayoutWidth(%v) = %v, want %v", tc.name, tc.w, got, tc.want)
+		}
 	}
 }
