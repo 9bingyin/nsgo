@@ -171,6 +171,7 @@ func (*window) EnableWebView() {
 		cbWebMotion = newCallback(webMotionCallback)
 		cbWebScroll = newCallback(webScrollCallback)
 		cbWebScrollBegin = newCallback(webScrollBeginCallback)
+		cbWebScrollEnd = newCallback(webScrollEndCallback)
 		cbWebScrollDecelerate = newCallback(webScrollDecelerateCallback)
 		cbWebDownloadStarted = newCallback(webDownloadStartedCallback)
 		cbWebDownloadDestination = newCallback(webDownloadDestinationCallback)
