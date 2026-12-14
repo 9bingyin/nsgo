@@ -1531,6 +1531,7 @@ func (macEnvProbe) ProbeEnv(_ uint32, group driver.EnvLazy, env *driver.Environm
 			env.NotificationActions = ok
 			env.NotificationReply = ok
 			env.NotificationSound = ok
+			env.NotificationIcon = ok
 			env.NotificationImage = ok
 			macProbed.Or(uint32(driver.EnvLazyNotifications))
 		}
@@ -1751,6 +1752,7 @@ func (s *surface) buildEnvironment(lazy bool) driver.Environment {
 		NotificationActions:    notifOK,
 		NotificationReply:      notifOK,
 		NotificationSound:      notifOK,
+		NotificationIcon:       notifOK,
 		NotificationImage:      notifOK,
 
 		// An embedding host owns its window.

@@ -468,7 +468,7 @@ final class Protocol {
     static final int CAP_PURCHASES = 128;
     /** The environment's seventh capability byte's bit for a runtime that writes into picked document trees: FOLDER_CREATE, FOLDER_OPEN_WRITE, FOLDER_WRITE, FOLDER_RENAME and FOLDER_DELETE, PICK_DIR_WRITE and the writable flag of a picked or reopened tree (capFolderWrite in protocol.go). */
     static final int CAP_FOLDER_WRITE = 1;
-    /** The environment's seventh capability byte's bit for a runtime that reads EXT_NOTIFICATION carrying optional encoded image bytes and displays them via Notification.Builder.setLargeIcon (capNotificationImage in protocol.go). */
+    /** The environment's seventh capability byte's bit for a runtime that reads EXT_NOTIFICATION carrying an optional encoded icon, shown with Notification.Builder.setLargeIcon, and image, shown with Notification.BigPictureStyle (capNotificationImage in protocol.go). */
     static final int CAP_NOTIFICATION_IMAGE = 2;
     /** The environment's seventh capability byte's bit for a runtime that reads ViewProps.PanScrollHandoff after ScrollTarget and shares vertical drags with an inner vertical Scroll or List back to its top before handing off to the outer pan (capPanScrollHandoff in protocol.go). */
     static final int CAP_PAN_SCROLL_HANDOFF = 4;
