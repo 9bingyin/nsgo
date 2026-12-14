@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -76,6 +77,8 @@ func TestFileTypesAreChecked(t *testing.T) {
 		"- name: Folder\n  folders: true\n  conforms: [public.data]":        "cannot set conforms",
 		"- name: Folder\n  folders: true\n  id: com.example.folder":         "folders uses public.folder",
 		"- folders: true\n- name: Project\n  folders: true":                 "listed twice",
+		"- name: Flow\n  extensions: [flow]\n  platforms: [mac]":            "\"mac\" is not one of macos, ios, windows, linux",
+		"- name: Flow\n  extensions: [flow]\n  platforms: [macos, macos]":   "\"macos\" is listed twice",
 	} {
 		dir := t.TempDir()
 		writeFiles(t, dir, map[string]string{"nsgo.yaml": "name: Flow\nfile_types:\n" + yamlItems(yaml)})
@@ -191,5 +194,100 @@ file_types:
 	}
 	if len(plan.FileTypes) != 0 {
 		t.Errorf("windows installer FileTypes = %+v, want empty", plan.FileTypes)
+	}
+}
+
+func TestFileTypesRegisterOnTheirPlatforms(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{"nsgo.yaml": `name: Viewer
+id: dev.example.viewer
+file_types:
+  - name: JPEG image
+    id: public.jpeg
+    extensions: [jpg]
+    mime: [image/jpeg]
+    role: viewer
+  - name: MPEG-4 movie
+    id: public.mpeg-4
+    extensions: [mp4]
+    mime: [video/mp4]
+    role: viewer
+    platforms: [macos]
+  - name: Notes
+    extensions: [note]
+    icon: note.icns
+    platforms: [windows, linux]
+quicklook:
+  main: ./cmd/quicklook
+`, "note.icns": "icns"})
+	p, err := load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(p.QuickLook.Types, []string{"public.jpeg", "public.mpeg-4"}) {
+		t.Errorf("QuickLook previews %v, not the types macOS registers", p.QuickLook.Types)
+	}
+
+	mac := p.fileTypesPlist()
+	for _, want := range []string{"<string>public.jpeg</string>", "<string>public.mpeg-4</string>"} {
+		if !strings.Contains(mac, want) {
+			t.Errorf("macOS lacks %s:\n%s", want, mac)
+		}
+	}
+	if strings.Contains(mac, "dev.example.viewer.note") || strings.Contains(mac, "UTExportedTypeDeclarations") {
+		t.Errorf("macOS registers the Windows and Linux type:\n%s", mac)
+	}
+	resources := t.TempDir()
+	if err := p.writeFileTypeIcons(resources); err != nil {
+		t.Fatal(err)
+	}
+	if entries, _ := os.ReadDir(resources); len(entries) != 0 {
+		t.Errorf("macOS carries the icon of a type it does not register: %v", entries)
+	}
+
+	ios := p.iosFileTypesPlist(iOS)
+	if !strings.Contains(ios, "<string>public.jpeg</string>") || strings.Contains(ios, "public.mpeg-4") || strings.Contains(ios, "dev.example.viewer.note") {
+		t.Errorf("iOS registers other platforms' types:\n%s", ios)
+	}
+
+	types, definitions, err := p.linuxFileTypes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"image/jpeg", "application/x-dev.example.viewer.note"}; !slices.Equal(types, want) {
+		t.Errorf("Linux registers %v; want %v", types, want)
+	}
+	if !strings.Contains(string(definitions), "*.note") {
+		t.Errorf("Linux lacks the note definition:\n%s", definitions)
+	}
+
+	plan, err := windowsInstallerPlan(t.Context(), p, t.TempDir(), "x64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range plan.FileTypes {
+		names = append(names, f.Name)
+	}
+	if want := []string{"JPEG image", "Notes"}; !slices.Equal(names, want) {
+		t.Errorf("the Windows setup registers %v; want %v", names, want)
+	}
+	manifest, err := msixManifest(p, "x64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := string(manifest); !strings.Contains(m, ">.jpg<") || !strings.Contains(m, ">.note<") || strings.Contains(m, ".mp4") {
+		t.Errorf("the MSIX registers other platforms' types:\n%s", m)
+	}
+
+	p.FileTypes = p.FileTypes[1:2]
+	if p.iosFileTypesPlist(iOS) != "" {
+		t.Error("iOS declares documents when no type is registered there")
+	}
+	if p.linuxRegisters() {
+		t.Error("Linux refreshes its caches when no type is registered there")
+	}
+	if types, _, _ := p.linuxFileTypes(); len(types) != 0 {
+		t.Errorf("Linux registers %v", types)
 	}
 }

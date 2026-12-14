@@ -568,6 +568,18 @@ type FileType struct {
 	// Alternate rank so AddRecentFile keeps folders, and Linux inode/directory).
 	// A folder entry needs no extensions.
 	Folders bool `yaml:"folders"`
+	// Platforms are the platforms whose packages register it, of macos, ios,
+	// windows and linux: all of them by default.
+	Platforms []string `yaml:"platforms"`
+}
+
+// FileTypePlatforms are the platforms whose packages register file types.
+var FileTypePlatforms = []string{"macos", "ios", "windows", "linux"}
+
+// On reports whether platform's packages register f: platform is one of
+// FileTypePlatforms.
+func (f FileType) On(platform string) bool {
+	return len(f.Platforms) == 0 || slices.Contains(f.Platforms, platform)
 }
 
 // Shortcut is one of nsgo.yaml's shortcuts entries: a static home-screen

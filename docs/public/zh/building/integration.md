@@ -29,6 +29,7 @@ file_types:
     # role: viewer                 # 默认为 editor
     # conforms: [public.json]      # 默认为 public.data
     # mime: [application/json]     # 已有的 MIME 类型；省略时 Linux 自行推断
+    # platforms: [macos]           # 注册它的平台，可选 macos、ios、windows、linux；默认全部
   # - name: Project Folder
   #   folders: true                # 支持打开文件夹（macOS 注册 Alternate 级别的 public.folder；Linux 添加 inode/directory）
 ```

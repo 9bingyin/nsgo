@@ -632,6 +632,14 @@ func (c *Config) validateFileTypes() error {
 				return fmt.Errorf("%s.conforms: %q is not a type identifier, as public.data", key, conf)
 			}
 		}
+		for j, platform := range f.Platforms {
+			if !slices.Contains(FileTypePlatforms, platform) {
+				return fmt.Errorf("%s.platforms: %q is not one of %s", key, platform, strings.Join(FileTypePlatforms, ", "))
+			}
+			if slices.Contains(f.Platforms[:j], platform) {
+				return fmt.Errorf("%s.platforms: %q is listed twice", key, platform)
+			}
+		}
 		if f.Icon != "" {
 			f.Icon = c.Resolve(f.Icon)
 			if ext := filepath.Ext(f.Icon); ext != ".icns" && ext != ".png" {
@@ -1208,7 +1216,7 @@ func (c *Config) validateQuickLookExtension(ql *QuickLook, key, suffix string) e
 	}
 	if len(ql.Types) == 0 {
 		for _, f := range c.FileTypes {
-			if f.Folders {
+			if f.Folders || !f.On("macos") {
 				continue
 			}
 			ql.Types = append(ql.Types, f.ID)

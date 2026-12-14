@@ -54,7 +54,7 @@ func windowsInstallerPlan(_ context.Context, p *project, dir, arch string) (*win
 	}
 	d.URLSchemes = p.URLSchemes
 	for _, f := range p.FileTypes {
-		if f.Folders {
+		if f.Folders || !f.On("windows") {
 			continue
 		}
 		sum := sha256.Sum256([]byte(f.ID))

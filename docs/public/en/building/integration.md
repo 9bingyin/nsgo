@@ -29,6 +29,7 @@ file_types:
     # role: viewer                 # editor by default
     # conforms: [public.json]      # public.data by default
     # mime: [application/json]     # existing MIME types; otherwise inferred on Linux
+    # platforms: [macos]           # the platforms that register it, of macos, ios, windows and linux; all by default
   # - name: Project Folder
   #   folders: true                # opens folders (macOS public.folder with Alternate rank; Linux inode/directory)
 ```
