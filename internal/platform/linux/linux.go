@@ -1482,6 +1482,7 @@ func (w *window) releaseSurface() {
 	}
 	w.releasing = true
 	w.closing.Store(true)
+	w.clearDragOut()
 	w.stopMemoryPressure()
 	w.cancelPinchTimeout()
 	// The views still leaving are in w.layouts alone, and the tick that would bury them stopped with the surface.
