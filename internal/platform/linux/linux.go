@@ -475,6 +475,8 @@ type window struct {
 	transparent bool
 	// appearance is the one the app forces.
 	appearance driver.Appearance
+	// scrollPerf is a test-only observer measuring a scroll view's placements and snapshots.
+	scrollPerf *scrollPerfObserver
 }
 
 // menuBuild is where a menu's actions go.
@@ -1594,7 +1596,12 @@ func (w *window) apply(b *driver.MountBatch) {
 	w.devGeometry.Begin(b.GeometryVersion)
 	defer func() { w.devGeometry.End(); w.reportGeometry() }()
 	w.batch++
-	var rescroll, loads, labels, removed []*view
+	var rescroll, loads, labels, removed, scrollSync []*view
+	queueScrollSync := func(sv *view) {
+		if sv != nil && !sv.deleted && sv.kind == driver.KindScroll && !slices.Contains(scrollSync, sv) {
+			scrollSync = append(scrollSync, sv)
+		}
+	}
 	var focusSingles, focusSubtrees []*view
 	var focusTreeDirty, pointerTargetsDirty, cursorDirty, inputRegionDirty bool
 	type focusChange struct {
@@ -1942,7 +1949,11 @@ func (w *window) apply(b *driver.MountBatch) {
 		switch it.Kind {
 		case driver.ItemInsert:
 			if p := w.view(it.Parent); p != nil {
+				oldParent := v.parent
 				v.detach()
+				if oldParent != nil && oldParent != p && oldParent.kind == driver.KindScroll {
+					queueScrollSync(oldParent)
+				}
 				at := len(p.children)
 				before := w.view(it.Before)
 				if before != nil {
@@ -1954,7 +1965,12 @@ func (w *window) apply(b *driver.MountBatch) {
 				}
 				p.children = slices.Insert(p.children, at, v)
 				v.parent = p
-				w.insertWidget(p, v, before)
+				if v.style.BlendMode != driver.BlendNormal {
+					p.blendingChildren++
+				}
+				if w.insertWidget(p, v, before, at) {
+					queueScrollSync(p)
+				}
 				w.inserted(v, p, lb)
 				if v.kind == driver.KindModal || w.modalCount > 0 {
 					focusTreeDirty = true
@@ -1968,9 +1984,13 @@ func (w *window) apply(b *driver.MountBatch) {
 				}
 			}
 		case driver.ItemRemove:
+			oldParent := v.parent
 			v.detach()
 			w.unparentWidget(v.widget)
 			v.allocated = false
+			if oldParent != nil && oldParent.kind == driver.KindScroll && (len(oldParent.sticky) > 0 || v.style.BlendMode != driver.BlendNormal || oldParent.scrollContent == 0) {
+				queueScrollSync(oldParent)
+			}
 			removed = append(removed, v)
 			if v.kind == driver.KindModal || w.modalCount > 0 {
 				focusTreeDirty = true
@@ -1979,6 +1999,8 @@ func (w *window) apply(b *driver.MountBatch) {
 		case driver.ItemDelete:
 			w.animator.Forget(v.id)
 			isModal := v.kind == driver.KindModal
+			oldParent := v.parent
+			hadBlend := v.style.BlendMode != driver.BlendNormal
 			id := v.id
 			switch {
 			case v.parent != nil && v.parent.dying:
@@ -1987,6 +2009,9 @@ func (w *window) apply(b *driver.MountBatch) {
 				w.retire(v, lb)
 			default:
 				w.delete(v)
+			}
+			if oldParent != nil && !oldParent.deleted && oldParent.kind == driver.KindScroll && (len(oldParent.sticky) > 0 || hadBlend || oldParent.scrollContent == 0) {
+				queueScrollSync(oldParent)
 			}
 			if isModal || w.modalCount > 0 {
 				focusTreeDirty = true
@@ -2021,6 +2046,21 @@ func (w *window) apply(b *driver.MountBatch) {
 			oldStyle := v.style
 			hadTransition := v.transition != nil
 			w.setStyle(v, it.ViewStyle)
+			if (oldStyle.BlendMode != driver.BlendNormal) != (v.style.BlendMode != driver.BlendNormal) {
+				if p := v.parent; p != nil {
+					if v.style.BlendMode != driver.BlendNormal {
+						p.blendingChildren++
+					} else {
+						p.blendingChildren--
+					}
+					if p.kind == driver.KindScroll {
+						queueScrollSync(p)
+					}
+				}
+			}
+			if v.kind == driver.KindScroll && (oldStyle.ChildPerspective != v.style.ChildPerspective || hadTransition != (v.transition != nil)) {
+				queueScrollSync(v)
+			}
 			if v.style.Hidden != oldStyle.Hidden {
 				w.accessChanged(v)
 				w.showWidget(v)
@@ -2148,7 +2188,11 @@ func (w *window) apply(b *driver.MountBatch) {
 			w.refreshChanged(v)
 			rescroll = append(rescroll, v) // insets change the offsets
 		case driver.ItemScrollContent:
+			oldSize := v.size
 			v.size = it.Size
+			if v.scrollContent != 0 && v.size != oldSize && v.widget != 0 {
+				w.queueAllocate(v.widget)
+			}
 			w.changed(v)
 			rescroll = append(rescroll, v)
 		case driver.ItemFocus, driver.ItemBlur:
@@ -2258,6 +2302,9 @@ func (w *window) apply(b *driver.MountBatch) {
 		}
 		focusTreeDirty = true
 		pointerTargetsDirty, cursorDirty, inputRegionDirty = true, true, true
+	}
+	for _, v := range scrollSync {
+		w.syncScrollContent(v)
 	}
 	for _, v := range labels {
 		w.updateLabelRelation(v)
@@ -2410,6 +2457,8 @@ func (w *window) delete(v *view) {
 		c.parent = nil
 	}
 	v.children = nil
+	v.scrollContentSplit = 0
+	v.blendingChildren = 0
 	if v.text != nil {
 		v.text.Release()
 		v.text = nil
