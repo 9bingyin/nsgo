@@ -166,6 +166,8 @@ type Environment struct {
 	NotificationReply   bool
 	// NotificationSound says a Notification's Sound plays: its File, or its Name where the platform names sounds.
 	NotificationSound bool
+	// NotificationImage says a Notification's Image shows alongside its text.
+	NotificationImage bool
 	// CanMakeWindowsTransparent says SurfaceConfig.Transparent and WindowSetTransparent show what is behind the surface's window wherever the app draws nothing, and CanSkipTaskbar that SurfaceConfig.SkipTaskbar and WindowSetSkipTaskbar keep it off the taskbar; both false without a desktop window of the surface's own (an embedded view, the app's own hidden surface, a panel, a tray icon), and where the platform or session has no way (see desktop.CanMakeWindowsTransparent and desktop.CanSkipTaskbar).
 	CanMakeWindowsTransparent bool
 	CanSkipTaskbar            bool
@@ -260,7 +262,7 @@ const (
 	EnvLazyMedia                             // NowPlaying, HapticPatterns
 	EnvLazyStore                             // Purchases, AgeRange, CanRequestReview, CanUseGameServices
 	EnvLazyCloud                             // CloudStorage
-	EnvLazyNotifications                     // ScheduledNotifications, NotificationActions, NotificationReply, NotificationSound
+	EnvLazyNotifications                     // ScheduledNotifications, NotificationActions, NotificationReply, NotificationSound, NotificationImage
 	EnvLazyQuickLook                         // CanQuickLook
 	EnvLazyScreenColor                       // ScreenColor
 	EnvLazyDiscovery                         // DiscoverServices
@@ -317,6 +319,7 @@ func (e *Environment) MergeLazy(group EnvLazy, src Environment) {
 		e.NotificationActions = src.NotificationActions
 		e.NotificationReply = src.NotificationReply
 		e.NotificationSound = src.NotificationSound
+		e.NotificationImage = src.NotificationImage
 	}
 	if group&EnvLazyQuickLook != 0 {
 		e.CanQuickLook = src.CanQuickLook
@@ -576,6 +579,7 @@ func (e Environment) Equal(other Environment) bool {
 		e.NotificationActions == other.NotificationActions &&
 		e.NotificationReply == other.NotificationReply &&
 		e.NotificationSound == other.NotificationSound &&
+		e.NotificationImage == other.NotificationImage &&
 		e.CanMakeWindowsTransparent == other.CanMakeWindowsTransparent &&
 		e.CanSkipTaskbar == other.CanSkipTaskbar &&
 		e.CanExcludeFromCapture == other.CanExcludeFromCapture &&
