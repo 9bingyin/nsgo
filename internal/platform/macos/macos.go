@@ -2847,6 +2847,7 @@ func (s *surface) apply(b *driver.MountBatch) {
 	}()
 	s.batch++
 	var focus []driver.MountItem
+	hasDeferredInsert := false
 	var lb *layoutBatch
 	if b.LayoutAnimation != nil && !s.motionReduced() {
 		lb = &layoutBatch{Animation: b.LayoutAnimation, Created: map[driver.NodeID]bool{}, Deleted: map[objc.ID]bool{}}
@@ -3438,12 +3439,17 @@ func (s *surface) apply(b *driver.MountBatch) {
 			v.input.value(it.Value, it.Count)
 		case driver.ItemSelection:
 			if v.input != nil {
-				v.input.setSelection(it.Selection)
+				if hasDeferredInsert {
+					focus = append(focus, *it)
+				} else {
+					v.input.setSelection(it.Selection)
+				}
 			}
 		case driver.ItemInsertText:
 			if v.input != nil {
 				if len(focus) > 0 {
 					focus = append(focus, *it)
+					hasDeferredInsert = true
 				} else {
 					v.input.insertText(it.Value)
 				}
@@ -3474,6 +3480,10 @@ func (s *surface) apply(b *driver.MountBatch) {
 				v.focus()
 			case driver.ItemBlur:
 				v.blur()
+			case driver.ItemSelection:
+				if v.input != nil {
+					v.input.setSelection(it.Selection)
+				}
 			case driver.ItemInsertText:
 				if v.input != nil {
 					v.input.insertText(it.Value)
