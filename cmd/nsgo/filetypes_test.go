@@ -77,6 +77,7 @@ func TestFileTypesAreChecked(t *testing.T) {
 		"- name: Folder\n  folders: true\n  conforms: [public.data]":        "cannot set conforms",
 		"- name: Folder\n  folders: true\n  id: com.example.folder":         "folders uses public.folder",
 		"- folders: true\n- name: Project\n  folders: true":                 "listed twice",
+		"- name: Flow\n  extensions: [flow]\n  platforms: []":               "list at least one of macos, ios, windows, linux",
 		"- name: Flow\n  extensions: [flow]\n  platforms: [mac]":            "\"mac\" is not one of macos, ios, windows, linux",
 		"- name: Flow\n  extensions: [flow]\n  platforms: [macos, macos]":   "\"macos\" is listed twice",
 	} {
@@ -224,8 +225,14 @@ quicklook:
 	if err != nil {
 		t.Fatal(err)
 	}
+	if p.FileTypes[0].On("android") {
+		t.Error("default platforms matched non-file-type platform android")
+	}
 	if !slices.Equal(p.QuickLook.Types, []string{"public.jpeg", "public.mpeg-4"}) {
 		t.Errorf("QuickLook previews %v, not the types macOS registers", p.QuickLook.Types)
+	}
+	if strings.Contains(macConfigInputs(p), "note.icns") {
+		t.Error("macConfigInputs fingerprinted the icon of a type macOS does not register")
 	}
 
 	mac := p.fileTypesPlist()

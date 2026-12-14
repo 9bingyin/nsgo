@@ -632,6 +632,9 @@ func (c *Config) validateFileTypes() error {
 				return fmt.Errorf("%s.conforms: %q is not a type identifier, as public.data", key, conf)
 			}
 		}
+		if f.Platforms != nil && len(f.Platforms) == 0 {
+			return fmt.Errorf("%s.platforms: list at least one of %s, or omit it for all", key, strings.Join(FileTypePlatforms, ", "))
+		}
 		for j, platform := range f.Platforms {
 			if !slices.Contains(FileTypePlatforms, platform) {
 				return fmt.Errorf("%s.platforms: %q is not one of %s", key, platform, strings.Join(FileTypePlatforms, ", "))

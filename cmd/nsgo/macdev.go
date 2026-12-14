@@ -272,7 +272,7 @@ func macConfigInputs(p *project) string {
 		}
 	}
 	for _, ft := range p.FileTypes {
-		if ft.Icon != "" {
+		if ft.Icon != "" && ft.On("macos") {
 			paths = append(paths, p.resolve(ft.Icon))
 		}
 	}

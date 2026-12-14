@@ -108,12 +108,12 @@ On macOS, Finder can preview and thumbnail the app's documents with NSGo views:
 quicklook:
   main: ./cmd/quicklook      # Go main package calling nsgo.RunQuickLook
   # id: dev.example.app.quicklook  # <id>.quicklook by default
-  # types: [dev.example.app.doc]   # defaults to all UTIs declared in file_types
+  # types: [dev.example.app.doc]   # defaults to the UTIs file_types registers on macOS
   # resources: [fonts/**]          # globs under resources/ to copy; omit for all, [] for none
 quicklook_thumbnail:
   main: ./cmd/thumbnail      # Go main package calling nsgo.RunQuickLookThumbnail
   # id: dev.example.app.thumbnail  # <id>.thumbnail by default
-  # types: [dev.example.app.doc]   # defaults to all UTIs declared in file_types
+  # types: [dev.example.app.doc]   # defaults to the UTIs file_types registers on macOS
   # resources: []                  # copy no app resources into the thumbnail extension
 ```
 

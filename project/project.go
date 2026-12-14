@@ -579,7 +579,10 @@ var FileTypePlatforms = []string{"macos", "ios", "windows", "linux"}
 // On reports whether platform's packages register f: platform is one of
 // FileTypePlatforms.
 func (f FileType) On(platform string) bool {
-	return len(f.Platforms) == 0 || slices.Contains(f.Platforms, platform)
+	if len(f.Platforms) == 0 {
+		return slices.Contains(FileTypePlatforms, platform)
+	}
+	return slices.Contains(f.Platforms, platform)
 }
 
 // Shortcut is one of nsgo.yaml's shortcuts entries: a static home-screen
@@ -656,7 +659,7 @@ type QuickLook struct {
 	ID string `yaml:"id"`
 	// Types are the UTIs the extension previews or draws thumbnails of
 	// (QLSupportedContentTypes).
-	// When omitted, all UTIs declared in file_types are used.
+	// When omitted, all UTIs file_types registers on macOS are used.
 	Types []string `yaml:"types"`
 	// Resources lists globs relative to resources/ (such as "fonts/**" or
 	// "icons/*.png") copied into the extension's Contents/Resources. When

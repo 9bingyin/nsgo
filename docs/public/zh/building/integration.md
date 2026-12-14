@@ -108,11 +108,11 @@ sign:
 quicklook:
   main: ./cmd/quicklook      # Go main package calling nsgo.RunQuickLook
   # id: dev.example.app.quicklook  # <id>.quicklook by default
-  # types: [dev.example.app.doc]   # defaults to all UTIs declared in file_types
+  # types: [dev.example.app.doc]   # 默认为 file_types 在 macOS 上注册的所有 UTI
 quicklook_thumbnail:
   main: ./cmd/thumbnail      # Go main package calling nsgo.RunQuickLookThumbnail
   # id: dev.example.app.thumbnail  # <id>.thumbnail by default
-  # types: [dev.example.app.doc]   # defaults to all UTIs declared in file_types
+  # types: [dev.example.app.doc]   # 默认为 file_types 在 macOS 上注册的所有 UTI
 ```
 
 预览的包调用 `nsgo.RunQuickLook(Preview)`，得到文件路径；缩略图的包调用 `nsgo.RunQuickLookThumbnail(Thumbnail)`，得到路径和尺寸。两者都在沙盒中运行，只能读取那个文件。缩略图不能绘制 GPU 视图、视频或网页。
