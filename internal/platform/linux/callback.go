@@ -90,6 +90,7 @@ var (
 	cbVideoPrepared        uintptr
 	cbVideoPlaying         uintptr
 	cbVideoSize            uintptr
+	cbVideoContents        uintptr
 	cbVideoEnded           uintptr
 	cbVideoError           uintptr
 	cbVideoProgress        uintptr
