@@ -2182,6 +2182,10 @@ func (w *window) apply(b *driver.MountBatch) {
 			if v.kind == driver.KindScroll && (oldStyle.ChildPerspective != v.viewStyle().ChildPerspective || hadTransition != (v.transition != nil)) {
 				queueScrollSync(v)
 			}
+			if v.viewStyle().Clip != oldStyle.Clip {
+				w.syncPickClip(v)
+				pointerTargetsDirty = true
+			}
 			if v.viewStyle().Hidden != oldStyle.Hidden {
 				w.accessChanged(v)
 				w.showWidget(v)
@@ -2305,6 +2309,7 @@ func (w *window) apply(b *driver.MountBatch) {
 				if v.viewProps().PointerEvents != oldPE {
 					w.setViewPass(v, v.viewProps().PointerEvents == driver.PointerEventsBoxNone)
 					w.syncCanTarget(v)
+					w.syncPickClip(v)
 					pointerTargetsDirty, cursorDirty, inputRegionDirty = true, true, true
 				}
 				w.accessChanged(v)
@@ -2596,6 +2601,7 @@ func (w *window) create(id driver.NodeID, kind driver.ViewKind) {
 	// sends them only when they differ.
 	v := &view{win: w, id: id, kind: kind, style: &driver.DefaultViewStyle, props: &driver.ZeroViewProps, born: w.batch}
 	v.widget = w.newViewWidget(v, false)
+	w.syncPickClip(v)
 	w.views[id] = v
 	if kind == driver.KindModal {
 		w.modalCount++
