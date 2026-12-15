@@ -58,6 +58,16 @@ type View struct {
 	// MinimumContrast is the minimum text-to-cell contrast ratio, 1 to
 	// 21. Zero preserves colors. Graphics, emoji and images are unchanged.
 	MinimumContrast float64
+	// CursorPainter, when set, draws the cursor in place of the view, over
+	// the grid and under what an input method composes, with the drawing's
+	// state saved around it. It returns how soon the view should draw
+	// again, 0 when the cursor is at rest: an animated cursor returns its
+	// frame interval while it moves. It is not called while the cursor is
+	// hidden or scrolled out of view.
+	CursorPainter func(d *core.Drawing, c CursorPaint) time.Duration
+	// SmoothBlink fades a blinking cursor out and in rather than turning
+	// it off and on.
+	SmoothBlink bool
 	// AutoFocus gives the view the keyboard focus as it mounts.
 	AutoFocus bool
 	// Transparent leaves the terminal's default background undrawn, so
@@ -483,10 +493,14 @@ func (v *view) draw(d *core.Drawing, size core.Size) {
 	if searching {
 		cx.Post(func() { v.rev.Update(func(n int) int { return n + 1 }) })
 	}
-	if animPlaying {
+	if animPlaying || fr.cursorNext > 0 {
 		// Owned by the canvas draw effect, so re-draws, DisplayNone (zero size),
 		// minimization and unmount automatically cancel the pending timer.
-		cx.AfterFunc(animDelay, func() {
+		delay := animDelay
+		if fr.cursorNext > 0 && (!animPlaying || fr.cursorNext < delay) {
+			delay = fr.cursorNext
+		}
+		cx.AfterFunc(delay, func() {
 			v.rev.Update(func(n int) int { return n + 1 })
 		})
 	}
@@ -673,6 +687,8 @@ type frame struct {
 	cursor    vt.Cursor
 	caret     core.Bounds
 	hasCaret  bool
+	// cursorNext is how soon a CursorPainter asked to draw again.
+	cursorNext time.Duration
 	// composing is what an input method composes.
 	composing string
 	clauses   []core.CompositionClause // its parts its input method styles, nil for none
@@ -841,28 +857,32 @@ func (f *frame) paint(size core.Size) {
 			cursorW = cw * float32(cursorRun.width)
 		}
 		x, y := ox+float32(cursorCol)*cw, oy+float32(cur.Y)*ch
-		d.Save()
-		if f.focused && cur.Blinking && f.composing == "" {
-			d.SetAlpha(1).Bind(core.ArgA, v.cursorAlpha)
-		}
-		d.SetFillColor(cursorColor)
-		switch {
-		case !f.focused || cur.Style == vt.CursorBlockHollow:
-			d.SetStrokeColor(cursorColor).SetLineWidth(1).StrokeRect(x+0.5, y+0.5, cursorW-1, ch-1)
-		case cur.Style == vt.CursorBar:
-			barX := ox + float32(cur.X)*cw
-			d.FillRect(barX, y, max(1, cw/8), ch)
-		case cur.Style == vt.CursorUnderline:
-			d.FillRect(x, y+ch-2, cursorW, 2)
-		default:
-			d.FillRect(x, y, cursorW, ch)
-			if len(cursorRun.text) > 0 && cursorRun.text[0] != ' ' {
-				if len(cursorRun.text) != 1 || !drawGraphics(d, cursorRun.text[0], x, y, cw, ch, v.ratio, cursorText) {
-					d.SetFillColor(cursorText).FillText(string(cursorRun.text), x, y+base, f.fontOf(cursorRun.bold, cursorRun.italic))
+		if paint := v.p.CursorPainter; paint != nil {
+			f.cursorNext = f.paintCursor(paint, cur, &cursorRun, x, y, cursorW, base, cursorColor, cursorText)
+		} else {
+			d.Save()
+			if f.focused && cur.Blinking && f.composing == "" {
+				d.SetAlpha(1).Bind(core.ArgA, v.cursorAlpha)
+			}
+			d.SetFillColor(cursorColor)
+			switch {
+			case !f.focused || cur.Style == vt.CursorBlockHollow:
+				d.SetStrokeColor(cursorColor).SetLineWidth(1).StrokeRect(x+0.5, y+0.5, cursorW-1, ch-1)
+			case cur.Style == vt.CursorBar:
+				barX := ox + float32(cur.X)*cw
+				d.FillRect(barX, y, max(1, cw/8), ch)
+			case cur.Style == vt.CursorUnderline:
+				d.FillRect(x, y+ch-2, cursorW, 2)
+			default:
+				d.FillRect(x, y, cursorW, ch)
+				if len(cursorRun.text) > 0 && cursorRun.text[0] != ' ' {
+					if len(cursorRun.text) != 1 || !drawGraphics(d, cursorRun.text[0], x, y, cw, ch, v.ratio, cursorText) {
+						d.SetFillColor(cursorText).FillText(string(cursorRun.text), x, y+base, f.fontOf(cursorRun.bold, cursorRun.italic))
+					}
 				}
 			}
+			d.Restore()
 		}
-		d.Restore()
 		f.caret, f.hasCaret = core.Bounds{
 			Origin: core.Point{X: core.Points(x), Y: core.Points(y)},
 			Size:   core.Size{Width: core.Points(cw), Height: core.Points(ch)},
