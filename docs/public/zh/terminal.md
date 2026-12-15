@@ -34,6 +34,7 @@ return terminal.View{
 - `MinimumContrast: 4.5` 让文字在任何背景上都清晰。
 - `Padding` 和 `PaddingColor` 设置网格周围的空白。
 - `Options.Cursor` 和 `CursorBlink` 设置初始光标；`Terminal.SetCursor` 和 `Terminal.SetCursorBlink` 可在运行中的终端上实时更新。
+- `View.SmoothBlink` 让闪烁的光标渐隐渐显。`View.CursorPainter` 代替视图绘制光标（例如动画光标）：它以 `CursorPaint` 取得光标所在单元格、样式和颜色，`DrawText` 绘制光标下的字符，`Blink` 绑定闪烁；返回多久后再次绘制，静止时返回 0。
 - 已挂载的 `View` 默认按像素大小自动计算行列数。在 `View` 上设置 `Cols` 或 `Rows`，或调用 `Ref.SetGridSize(cols, rows)`，即可为视图和底层 PTY 指定固定网格尺寸；设为 0 则恢复该轴的自动计算。
 
 ## 搜索与命令标记

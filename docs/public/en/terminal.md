@@ -36,6 +36,7 @@ return terminal.View{
 - `MinimumContrast: 4.5` keeps text readable on any background.
 - `Padding` and `PaddingColor` set the space around the grid.
 - `Options.Cursor` and `CursorBlink` set the initial cursor; `Terminal.SetCursor` and `Terminal.SetCursorBlink` update them on a running terminal.
+- `View.SmoothBlink` fades a blinking cursor out and in. `View.CursorPainter` draws the cursor in the view's place, such as an animated one: it gets the cursor's cell, style and colors as a `CursorPaint`, whose `DrawText` draws the character under it and `Blink` binds the blink, and returns how soon to draw again, 0 at rest.
 - `Label` names the terminal's input for assistive technology, and `LabelFunc` binds a changing label (such as the live title from `Options.OnTitle` or directory from `Options.OnDir`) without remounting or losing focus.
 - By default, a mounted `View` derives its columns and rows from its pixel size. Set `Cols` or `Rows` on `View`, or call `Ref.SetGridSize(cols, rows)`, to apply an explicit grid size to the view and its backing PTY; zero returns that axis to automatic sizing.
 
