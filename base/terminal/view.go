@@ -493,12 +493,16 @@ func (v *view) draw(d *core.Drawing, size core.Size) {
 	if searching {
 		cx.Post(func() { v.rev.Update(func(n int) int { return n + 1 }) })
 	}
-	if animPlaying || fr.cursorNext > 0 {
+	cursorNext := fr.cursorNext
+	if hidden {
+		cursorNext = 0
+	}
+	if animPlaying || cursorNext > 0 {
 		// Owned by the canvas draw effect, so re-draws, DisplayNone (zero size),
 		// minimization and unmount automatically cancel the pending timer.
 		delay := animDelay
-		if fr.cursorNext > 0 && (!animPlaying || fr.cursorNext < delay) {
-			delay = fr.cursorNext
+		if cursorNext > 0 && (!animPlaying || cursorNext < delay) {
+			delay = cursorNext
 		}
 		cx.AfterFunc(delay, func() {
 			v.rev.Update(func(n int) int { return n + 1 })

@@ -19,6 +19,7 @@ func TestTerminalCursorPainter(t *testing.T) {
 	th := DarkTheme()
 	var calls atomic.Int32
 	var animate atomic.Bool
+	var atRest atomic.Bool
 	animate.Store(true)
 	var last CursorPaint
 	app := nsgotest.Start(t, func(*core.Scope) core.Node {
@@ -34,6 +35,7 @@ func TestTerminalCursorPainter(t *testing.T) {
 				if animate.Load() {
 					return 16 * time.Millisecond
 				}
+				atRest.Store(true)
 				return 0
 			},
 		}
@@ -70,8 +72,27 @@ func TestTerminalCursorPainter(t *testing.T) {
 	before := calls.Load()
 	app.Advance(100 * time.Millisecond)
 	app.WaitUntil(time.Second, func() bool { return calls.Load() > before+2 })
+	if nsgotest.Target() == "" {
+		// Minimizing cancels the cursor animation timer until the window returns.
+		app.SetEnvironment(core.Environment{Minimized: true})
+		app.Settle()
+		if _, due := app.Clock.NextDue(); due {
+			t.Fatal("minimized view kept a cursor animation timer pending")
+		}
+		minimized := calls.Load()
+		app.Advance(100 * time.Millisecond)
+		if got := calls.Load(); got != minimized {
+			t.Fatalf("minimized view drew %d more times", got-minimized)
+		}
+		app.SetEnvironment(core.Environment{Minimized: false})
+		app.Settle()
+		if _, due := app.Clock.NextDue(); !due {
+			t.Fatal("restored view did not resume cursor animation timer")
+		}
+	}
 	animate.Store(false)
 	app.Advance(50 * time.Millisecond)
+	app.WaitUntil(time.Second, atRest.Load)
 	app.Settle()
 	rest := calls.Load()
 	app.Advance(200 * time.Millisecond)
