@@ -1205,6 +1205,8 @@ const (
 	VerticalAlignTextBottom = driver.VerticalAlignTextBottom
 	VerticalAlignMiddle     = driver.VerticalAlignMiddle
 	VerticalAlignCenter     = driver.VerticalAlignCenter
+	VerticalAlignSub        = driver.VerticalAlignSub
+	VerticalAlignSuper      = driver.VerticalAlignSuper
 )
 
 const (
