@@ -242,6 +242,7 @@ var coreFileSubsystem = map[string]coreSubsystem{
 	"twins.go":                  subReconciler,
 	"validate_batch_checked.go": subReconciler,
 	"validate_batch_release.go": subReconciler,
+	"viewdrag.go":               subReconciler,
 
 	// services: system services, media, shaders/canvas/GPU, storage, auth, devtools/automation.
 	"access.go":             subServices,

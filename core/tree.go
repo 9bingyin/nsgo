@@ -34,6 +34,7 @@ type Tree struct {
 	sensors        map[uint32]*SensorStream
 	discovery      map[uint32]discoveryOperation
 	systemGestures []*SystemGestureOptions
+	drag           *viewDrag
 
 	root *Scope
 	// env is a window's own environment (Scope.Env); the first tree's is
@@ -387,6 +388,7 @@ type nodeExtra struct {
 	pointerLocked *Signal[bool]
 
 	responder    *Responder // a view's part in the touch responder
+	drop         *viewDrop
 	follow       *following // what its frame follows (View.Follow)
 	scrollTarget *Ref       // scroll view this view hands scrolls to (View.ScrollTarget)
 	match        string     // View.MatchID
@@ -1692,6 +1694,9 @@ func (t *Tree) discard(n *node) {
 		return
 	}
 	n.deleted = true
+	if d := t.drag; d != nil && d.source == n {
+		t.finishViewDrag(false)
+	}
 	if len(t.tooltips) > 0 || len(t.described) > 0 {
 		t.tooltipsDirty = true
 	}
@@ -2330,6 +2335,10 @@ func (t *Tree) updateFocusVisible() {
 // partStates sets n's part states, keeping the nodes whose part shows the
 // focus.
 func (t *Tree) partStates(n *node, p PartStates) {
+	if v := n.drop; v != nil {
+		v.data = p.Data
+		p.Data = v.partData()
+	}
 	if p.Focused && !n.part.Focused && !slices.Contains(t.focusParts, n) {
 		t.focusParts = append(t.focusParts, n)
 	} else if !p.Focused && n.part.Focused {
@@ -2653,6 +2662,9 @@ func liveRegion(role Role, live LiveRegion) LiveRegion {
 // handlers and props, before the accessibility and states bound over
 // them.
 func (t *Tree) setViewParts(n *node, v View) {
+	if v.DragValue != nil || v.OnDrop != nil || n.drop != nil {
+		t.setViewDrag(n, &v)
+	}
 	t.setLabels(n, v.LabelFor, v.LabelledBy)
 	t.setDescribedBy(n, v.DescribedBy)
 	n.ownPointer, n.showsExpanded = v.PointerEvents, v.ShowsExpanded
@@ -3206,6 +3218,9 @@ func (t *Tree) Dispatch(ev driver.Event) {
 		return
 	case driver.EventTouch:
 		t.touched(ev)
+		return
+	case driver.EventViewDrag:
+		t.nativeViewDrag(ev)
 		return
 	case driver.EventInputModality:
 		t.inputModality(ev.Count)
@@ -4322,6 +4337,7 @@ func (n *node) events() driver.EventMask {
 	// One bit says the view hears mouse buttons, going down and up: EventMouseUp has none.
 	bit(driver.EventMouseDown, h.mouseDown != nil || h.mouseUp != nil)
 	bit(driver.EventTouch, n.hearsTouches())
+	bit(driver.EventViewDrag, n.drop != nil && n.drop.value != nil && !n.props.Disabled)
 	// The focus of any view that can take it is reported, for the core's
 	// own focus (focusReported).
 	focusable := n.kind == driver.KindInput || n.kind == driver.KindWeb || n.takesPresses() || n.props.Focusable
