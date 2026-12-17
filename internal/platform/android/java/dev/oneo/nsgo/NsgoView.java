@@ -987,9 +987,9 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
 
     @Override
     protected void onDetachedFromWindow() {
+        hardwareKeys.cancel();
         cancelViewDragLift();
         activeViewDrag = null;
-        hardwareKeys.cancel();
         if (!audioInBackground()) pauseAudio();
         hapticPatterns.stop();
         getViewTreeObserver().removeOnPreDrawListener(drawEffects);
@@ -4257,6 +4257,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
     /** A scroll view took the touches: the nodes hear them cancelled. */
     private void touchesTaken() {
         if (!touching || blockingNative) return;
+        cancelViewDragLift();
         touching = false;
         event(Protocol.EVENT_TOUCH, 0, 0, 0, 0, "", 0, 0, 0, 4, 0, 0, 0, null, android.os.SystemClock.uptimeMillis(), 0,
                 false, touchGeometry(fingers.replaceAll(" [01](;|$)", " 1$1"), ""), false);
@@ -4296,6 +4297,9 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
         int phase;
         switch (e.getAction()) {
             case android.view.DragEvent.ACTION_DRAG_STARTED: phase = 1; break;
+            case android.view.DragEvent.ACTION_DRAG_EXITED:
+                event(Protocol.EVENT_VIEW_DRAG, activeViewDrag.id, 0, 0, 0, "", 0, 0, Protocol.VIEW_DRAG_EXIT, 2, 0, 0, 0, null);
+                return true;
             case android.view.DragEvent.ACTION_DRAG_LOCATION: phase = 2; break;
             case android.view.DragEvent.ACTION_DROP: phase = 3; break;
             case android.view.DragEvent.ACTION_DRAG_ENDED: phase = 4; break;
