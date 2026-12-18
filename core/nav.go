@@ -673,24 +673,32 @@ func (t *Tree) historyDepth() int {
 	return depth
 }
 
+func (t *Tree) invalidateBackPlacesFor(n *node) {
+	if t.backPlaces == nil {
+		return
+	}
+	if n == nil || n.hoist != nil || (n.owner != nil && n.owner.keyMark == t.backPlacesRound) {
+		t.backPlaces = nil
+	}
+}
+
 // backTaken reports whether something besides the stacks' screens and the
 // modals takes back now: an overlay hearing cancel, or a back handler shown
 // whose BackOptions.Takes does not say no. It runs on every commit at the
-// root, so it finds what the user can see only for a handler that would
-// take back.
+// root, so it caches the back handlers' keyPlaces until a relevant scope,
+// modal, hoist, Holder, or DisplayNone changes.
 func (t *Tree) backTaken() bool {
 	if t.topmostCancel(t.view) != nil || t.topOverlay(t.view) != nil || t.framedCancel(t.view) != nil {
 		return true
 	}
-	// Read only the places of the handlers that may take back, and of the
-	// scopes around them that shows looks through: on every commit, the
-	// tree's other owners need no entry.
-	var places *keyPlaces
+	if t.keysChanged {
+		t.backPlaces = nil
+	}
 	for _, b := range t.backs {
 		if b.owner.Disposed() || !t.focusWithin(b.within) || !t.backTakes(b) {
 			continue
 		}
-		if places == nil {
+		if t.backPlaces == nil {
 			round, mark := t.markKeyPlaces()
 			for _, h := range t.backs {
 				if h.owner.Disposed() {
@@ -700,9 +708,10 @@ func (t *Tree) backTaken() bool {
 					mark(s)
 				}
 			}
-			places = t.keyPlacesOf(round)
+			t.backPlaces = t.keyPlacesOf(round)
+			t.backPlacesRound = round
 		}
-		if places.shows(b.owner, true) {
+		if t.backPlaces.shows(b.owner, true) {
 			return true
 		}
 	}

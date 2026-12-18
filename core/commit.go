@@ -363,6 +363,9 @@ func (t *Tree) checkCommit(needLayout bool) {
 func (t *Tree) commitRound() {
 	t.changed = false
 	t.fullRound, t.full = t.full, false
+	if t.fullRound {
+		t.backPlaces = nil
+	}
 	env := t.root.Env()
 	if scale := env.fontScale.GetUntracked(); scale != t.fontScale {
 		t.fontScale = scale

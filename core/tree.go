@@ -158,7 +158,9 @@ type Tree struct {
 	heldButtons   uint8
 	heldMouseRead *Signal[[]MouseButton]
 	heldMouse     bool
-	backs         []*backHandler
+	backs           []*backHandler
+	backPlaces      *keyPlaces
+	backPlacesRound uint64
 	// regions are the live regions, which the views do not number: an owner may have no view but a region, as a Holder's content may (keyPlaces).
 	regions map[*node]struct{}
 	// placeholderSizers size placeholders from the rows built beside them:
@@ -1454,6 +1456,9 @@ func (t *Tree) newNode(kind driver.ViewKind, parent *node, owner *Scope) *node {
 			}
 		})
 	}
+	if t.backPlaces != nil && owner != nil && owner.keyMark == t.backPlacesRound {
+		t.backPlaces = nil
+	}
 	return n
 }
 
@@ -1672,6 +1677,7 @@ func (t *Tree) discard(n *node) {
 		return
 	}
 	n.deleted = true
+	t.invalidateBackPlacesFor(n)
 	if len(t.tooltips) > 0 || len(t.described) > 0 {
 		t.tooltipsDirty = true
 	}
@@ -2056,9 +2062,12 @@ func (t *Tree) finishRestyle(n *node, z int, sticky bool, lines int, overflow El
 			delete(t.cull.cols, parent)
 		}
 	}
-	if n.style.Display != display && len(t.keys) > 0 {
-		// The bindings of what it hides leave the keymap, and come back as it shows (keyActive).
-		t.keysChanged = true
+	if n.style.Display != display {
+		t.backPlaces = nil
+		if len(t.keys) > 0 {
+			// The bindings of what it hides leave the keymap, and come back as it shows (keyActive).
+			t.keysChanged = true
+		}
 	}
 	if (n.style.Display != display || n.style.Visibility != visibility) && n.hasFlag(flagHasTooltip) {
 		t.tooltipsDirty = true
