@@ -1832,6 +1832,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
         byView.clear();
         outside.clear();
         moving.clear();
+        unpainted.clear();
         stickyBoundNodes.clear();
         headerNodes.clear();
     }
@@ -4866,6 +4867,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
                 engine.text.hide(surface, n.laid);
                 outside.remove(n);
                 moving.remove(n);
+                unpainted.remove(n);
                 if (n.stickyBound) stickyBoundNodes.remove(n);
                 if (n.header != null) headerNodes.remove(n);
                 mouse.forget(n.id);
