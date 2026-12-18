@@ -80,7 +80,7 @@ func (t *Tree) SetViewPacing(on bool) {
 		return
 	}
 	t.views.off = !on
-	t.cull.dirty = true
+	t.markCullAll()
 	if !on {
 		for _, n := range t.waiting {
 			t.makeNow(n)
@@ -310,14 +310,74 @@ func (t *Tree) reclaimable(n *node, pinned map[*node]bool) bool {
 	return true
 }
 
-// syncCulled looks at every scroll view's content: it promotes views that
-// came near a viewport and releases those that went far past it.
+func (t *Tree) markCullAll() {
+	t.cull.dirty = true
+	t.cull.all = true
+}
+
+func (t *Tree) markCullScroll(s *node) {
+	t.cull.dirty = true
+	if s != nil && s.scroll != nil {
+		s.scroll.cullDirty = true
+		for p := s.nativeParent(); p != nil; p = p.nativeParent() {
+			if p.scroll != nil {
+				t.cull.all = true
+				break
+			}
+			if p.isRoot {
+				break
+			}
+		}
+	} else {
+		t.cull.all = true
+	}
+}
+
+func singleScrollScope(s *node) bool {
+	if s == nil || s.scroll == nil || s.frame.Size.Width <= 0 || s.frame.Size.Height <= 0 || moves(s) {
+		return false
+	}
+	for p := s.nativeParent(); p != nil; p = p.nativeParent() {
+		if !p.created || p.scroll != nil || moves(p) {
+			return false
+		}
+		if p.isRoot {
+			break
+		}
+	}
+	return true
+}
+
+// sightInScope is sightWithin's O(1) fast path when scope is the only
+// enclosing scroll view and nothing between c and scope moves.
+func sightInScope(c, scope *node, origin Point, over float32) float32 {
+	if c.hidden {
+		return math.MaxFloat32
+	}
+	f := c.frame
+	if f.Size.Width <= 0 || f.Size.Height <= 0 {
+		return 0
+	}
+	off := scope.scroll.Offset
+	w, h := scope.frame.Size.Width, scope.frame.Size.Height
+	ox, oy := Points(over)*w, Points(over)*h
+	x0, y0 := origin.X+f.Origin.X, origin.Y+f.Origin.Y
+	return float32(gap(
+		[4]Points{x0, y0, x0 + f.Size.Width, y0 + f.Size.Height},
+		[4]Points{off.X - ox, off.Y - oy, off.X + w + ox, off.Y + h + oy},
+	))
+}
+
+// syncCulled looks at every dirty scroll view's content: it promotes views
+// that came near a viewport and releases those that went far past it.
 func (t *Tree) syncCulled() {
 	defer t.flushPlaceholderAsks()
 	if t.views.off || !t.cull.dirty {
 		return
 	}
+	all := t.cull.all
 	t.cull.dirty = false
+	t.cull.all = false
 	t.settlePlaceholders()
 	var pinned map[*node]bool
 	pin := func(n *node) {
@@ -342,9 +402,14 @@ func (t *Tree) syncCulled() {
 	// By index: a row the walk builds can add scroll views to t.scrolls.
 	for i := 0; i < len(t.scrolls); i++ {
 		s := t.scrolls[i]
-		if !s.deleted && s.created && !s.hidden && !t.detached(s) && s.scroll != nil && !s.scroll.config.Zooms() {
-			t.cullWalk(s, s, pinned, Point{})
+		if s.deleted || !s.created || s.hidden || t.detached(s) || s.scroll == nil || s.scroll.config.Zooms() {
+			continue
 		}
+		if !all && !s.scroll.cullDirty {
+			continue
+		}
+		s.scroll.cullDirty = false
+		t.cullWalk(s, s, pinned, Point{}, singleScrollScope(s))
 	}
 	t.scrolls = slices.DeleteFunc(t.scrolls, func(s *node) bool { return s.deleted })
 }
@@ -352,7 +417,7 @@ func (t *Tree) syncCulled() {
 // cullWalk visits p's native children, culling each against scope (the
 // nearest scroll view that culls) and recursing into what is made. origin is
 // p's frame origin in scope's content. A long column is walked in ranges.
-func (t *Tree) cullWalk(p, scope *node, pinned map[*node]bool, origin Point) {
+func (t *Tree) cullWalk(p, scope *node, pinned map[*node]bool, origin Point, fast bool) {
 	kids := p.nativeChildren()
 	visit := func(c *node) {
 		t.cull.visited++
@@ -360,7 +425,7 @@ func (t *Tree) cullWalk(p, scope *node, pinned map[*node]bool, origin Point) {
 			return
 		}
 		if scope != nil && c.hoist == nil && !c.isRoot {
-			if t.cullChild(c, pinned) {
+			if t.cullChild(c, scope, origin, fast, pinned) {
 				return
 			}
 		}
@@ -370,14 +435,14 @@ func (t *Tree) cullWalk(p, scope *node, pinned map[*node]bool, origin Point) {
 		switch {
 		case c.scroll != nil:
 			if t.cullScope(c) == c {
-				t.cullWalk(c, c, pinned, Point{})
+				t.cullWalk(c, c, pinned, Point{}, false)
 			} else {
-				t.cullWalk(c, nil, pinned, Point{})
+				t.cullWalk(c, nil, pinned, Point{}, false)
 			}
 		case c.list != nil:
-			t.cullWalk(c, nil, pinned, Point{})
+			t.cullWalk(c, nil, pinned, Point{}, false)
 		default:
-			t.cullWalk(c, scope, pinned, Point{X: origin.X + c.frame.Origin.X, Y: origin.Y + c.frame.Origin.Y})
+			t.cullWalk(c, scope, pinned, Point{X: origin.X + c.frame.Origin.X, Y: origin.Y + c.frame.Origin.Y}, fast && !moves(c))
 		}
 	}
 	col := t.cullColumn(p, scope)
@@ -400,6 +465,7 @@ func (t *Tree) cullWalk(p, scope *node, pinned map[*node]bool, origin Point) {
 // a walk is due, the columns it noted, and the counts tests read.
 type cullState struct {
 	dirty   bool
+	all     bool
 	cols    map[*node]*cullColumn
 	visited int // children the walks looked at
 	reclaim int // reclaimable walks made
@@ -588,9 +654,15 @@ func (t *Tree) settlePlaceholders() {
 // cullChild evaluates c under scroll view scope: when made and far past
 // the reclaim margin it releases its views; when unmade and culled, it
 // makes it or queues it when it came within the overscan window.
-func (t *Tree) cullChild(c *node, pinned map[*node]bool) bool {
+func (t *Tree) cullChild(c, scope *node, origin Point, fast bool, pinned map[*node]bool) bool {
+	dist := func(over float32) float32 {
+		if fast {
+			return sightInScope(c, scope, origin, over)
+		}
+		return sightWithin(c, over)
+	}
 	if ph := c.placeholderRow(); ph != nil {
-		if !c.hidden && sightWithin(c, cullOverscan) == 0 {
+		if !c.hidden && dist(cullOverscan) == 0 {
 			ph.materializeRow(t)
 		}
 		return true
@@ -598,7 +670,7 @@ func (t *Tree) cullChild(c *node, pinned map[*node]bool) bool {
 	if c.created {
 		// A view in sight is kept whatever its subtree holds: reclaimable's
 		// walk of the subtree waits for a view past the reclaim margin.
-		if sightWithin(c, cullReclaim) <= 0 || !t.reclaimable(c, pinned) {
+		if dist(cullReclaim) <= 0 || !t.reclaimable(c, pinned) {
 			return false
 		}
 		t.releaseViews(c)
@@ -611,10 +683,10 @@ func (t *Tree) cullChild(c *node, pinned map[*node]bool) bool {
 		t.makeNow(c)
 		return false
 	}
-	if sightWithin(c, cullOverscan) > 0 {
+	if dist(cullOverscan) > 0 {
 		return false
 	}
-	if sight(c) == 0 {
+	if dist(0) == 0 {
 		t.makeNow(c)
 		return false
 	}

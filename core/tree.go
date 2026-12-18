@@ -1015,7 +1015,8 @@ type scrollNode struct {
 	start  Point
 	zoom   float32 // the last reported
 	on     scrollSpec
-	resend bool // EventRefresh came: send the config again
+	resend    bool // EventRefresh came: send the config again
+	cullDirty bool // offset moved since last syncCulled
 	// by is the ItemScrollBy the lists ask for in this commit, sent with
 	// the content size; to the ItemScrollTo their parent-viewport lists
 	// ask for.

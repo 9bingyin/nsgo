@@ -628,7 +628,7 @@ func (j Justify) layout() layout.AlignContent {
 func (t *Tree) layout() {
 	if relaid := t.relayoutBoundaries(); relaid {
 		t.layoutRuns++
-		t.cull.dirty = true
+		t.markCullAll()
 		clear(t.cull.cols)
 		if !t.view.layoutDirty {
 			if t.hoistedDirty || anchored(t.view) {
@@ -651,7 +651,7 @@ func (t *Tree) layout() {
 		return
 	}
 	t.layoutRuns++
-	t.cull.dirty = true
+	t.markCullAll()
 	clear(t.cull.cols)
 	if t.fit != (Size{}) {
 		t.fitted()

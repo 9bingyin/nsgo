@@ -1514,7 +1514,7 @@ func (t *Tree) scrollTo(n *node, p Point, animated bool) {
 		t.replaceInstantScroll(n)
 	}
 	n.scroll.Issue(true, animated, p)
-	t.cull.dirty = true
+	t.markCullScroll(n)
 	if devtools.Available && t.devDrawn != nil {
 		t.devDrawnScroll(n, p)
 	}
@@ -1535,7 +1535,7 @@ func (t *Tree) scrolled(n *node, ev driver.Event) {
 	if !sc.Report(ev.Point, ev.Count) {
 		return
 	}
-	t.cull.dirty = true
+	t.markCullScroll(n)
 	if !t.views.off && t.cullScope(n) == n {
 		// A native scroll moves the content without changing the tree; ask
 		// for the commit that redoes the cull window at the new offset.
@@ -1582,7 +1582,7 @@ func (t *Tree) emitScrollBy(n *node, before bool) {
 		}
 	}
 	sc.Issue(false, false, d)
-	t.cull.dirty = true
+	t.markCullScroll(n)
 	t.items = append(t.items, driver.MountItem{Kind: driver.ItemScrollBy, ID: n.id, Point: d})
 	if t.overlayOps != nil {
 		t.overlayOps.followAnchoredOverlays(t)

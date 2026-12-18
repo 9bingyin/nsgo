@@ -46,7 +46,7 @@ func (t *Tree) Remount() {
 	}
 	t.remounting = true
 	t.full, t.changed = true, true
-	t.cull.dirty = true
+	t.markCullAll()
 	clear(t.cull.cols)
 }
 

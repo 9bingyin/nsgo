@@ -46,6 +46,7 @@ Scope.frameQueue runtime.firstFrames
 Tree.SetViewPacing Tree.flushPlaceholderAsks
 Tree.SetViewPacing node.placeholderRow
 Tree.SetViewPacing rowPlaceholder.materializeRow
+Tree.cullChild Point
 Tree.cullChild node.placeholderRow
 Tree.cullChild rowPlaceholder.materializeRow
 Tree.cullWalk Point
@@ -94,6 +95,8 @@ runtime.wantFrame runtime
 runtime.wantFrame runtime.frameRequested
 runtime.wantFrame runtime.requestFrame
 runtime.wantFrame runtime.requestSurfaceFrame
+sightInScope Point
+sightInScope Points
 sightWithin Point
 sightWithin Points
 
@@ -125,7 +128,6 @@ Tree.RunFrameAt Tree
 Tree.RunFrameAt Tree.id
 Tree.RunFrameAt Tree.rt
 Tree.SetViewPacing Tree
-Tree.SetViewPacing Tree.cull
 Tree.SetViewPacing Tree.nodes
 Tree.SetViewPacing Tree.views
 Tree.SetViewPacing Tree.waiting
@@ -238,6 +240,15 @@ Tree.makeNow node.created
 Tree.makeNow node.deleted
 Tree.makeNow node.nativeParent
 Tree.makeNow node.pace
+Tree.markCullAll Tree
+Tree.markCullAll Tree.cull
+Tree.markCullScroll Tree
+Tree.markCullScroll Tree.cull
+Tree.markCullScroll node
+Tree.markCullScroll node.isRoot
+Tree.markCullScroll node.nativeParent
+Tree.markCullScroll nodeExtra.scroll
+Tree.markCullScroll scrollNode.cullDirty
 Tree.observeLayoutWork Tree
 Tree.observeLayoutWork Tree.nodes
 Tree.observeLayoutWork node.lstate
@@ -308,6 +319,7 @@ Tree.syncCulled node.hidden
 Tree.syncCulled node.nativeParent
 Tree.syncCulled nodeExtra.scroll
 Tree.syncCulled scrollNode.config
+Tree.syncCulled scrollNode.cullDirty
 Tree.syncPaced Tree
 Tree.syncPaced Tree.emit
 Tree.syncPaced Tree.mark
@@ -369,6 +381,10 @@ pacesIn node.nativeParent
 pacesIn nodeExtra.list
 pacesIn nodeExtra.scroll
 sight node
+sightInScope node
+sightInScope node.frame
+sightInScope node.hidden
+sightInScope nodeExtra.scroll
 sightWithin node
 sightWithin node.created
 sightWithin node.frame
@@ -377,6 +393,12 @@ sightWithin node.isRoot
 sightWithin node.nativeParent
 sightWithin nodeExtra.scroll
 sightWithin scrollNode.config
+singleScrollScope node
+singleScrollScope node.created
+singleScrollScope node.frame
+singleScrollScope node.isRoot
+singleScrollScope node.nativeParent
+singleScrollScope nodeExtra.scroll
 
 reactive -> lifecycle
 AsyncMemo.Err runtime.check
