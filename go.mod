@@ -13,9 +13,11 @@ require (
 	github.com/evanw/esbuild v0.28.2
 	github.com/gdamore/tcell/v3 v3.6.0
 	github.com/google/licenseclassifier/v2 v2.0.0
+	github.com/klauspost/compress v1.20.2
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/sergi/go-diff v1.4.5
+	github.com/ulikunitz/xz v0.5.18
 	github.com/yuin/goldmark v1.8.7
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.61.0

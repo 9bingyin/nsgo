@@ -19,15 +19,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/internal/brotli"
 	"github.com/nsgo-dev/nsgo/internal/driver"
 	"github.com/nsgo-dev/nsgo/internal/platform/imageload"
-)
-
-// The Brotli encoding of a package and the suffix of its URL, as the release manifest names them (updatemanifest.EncodingBrotli, updatemanifest.EncodedSuffix).
-const (
-	encodingBrotli = "br"
-	encodedSuffix  = ".br"
+	"github.com/nsgo-dev/nsgo/internal/updateencoding"
+	"github.com/nsgo-dev/nsgo/internal/updatemanifest"
 )
 
 // VerifyPackage, when set by the platform backend (Linux), inspects embedded
@@ -133,15 +128,14 @@ var SourceStall = 30 * time.Second
 // atomically renaming it to an unpredictable filename in dir. Unverified,
 // rejected, or empty files are removed; non-empty partial files from
 // interrupted transfers are retained in caller-supplied directories so
-// retries resume instead of starting from zero. A package compressed with
-// Brotli (update.Encoding) is read and checked as the compressed file,
-// then decoded beside it and checked as the package.
+// retries resume instead of starting from zero. A compressed package
+// (update.Encoding) is read and checked as the compressed file, then
+// decoded beside it and checked as the package.
 func Download(ctx context.Context, update driver.Update, dir string, progress func(driver.UpdateDownloadProgress)) (string, error) {
-	switch update.Encoding {
-	case "":
+	if update.Encoding == "" {
 		return download(ctx, update, dir, progress, true)
-	case encodingBrotli:
-	default:
+	}
+	if updatemanifest.EncodedSuffix(update.Encoding) == "" {
 		return "", fmt.Errorf("updater: package encoding %q", update.Encoding)
 	}
 	if update.Size <= 0 {
@@ -163,7 +157,7 @@ func Download(ctx context.Context, update driver.Update, dir string, progress fu
 	return decode(encodedPath, update)
 }
 
-// decode writes the package the verified Brotli file at encodedPath holds beside it, reading no more than update.Size and one byte, and commits it once its size, SHA-256 and platform metadata verify.
+// decode writes the package the verified compressed file at encodedPath holds beside it, reading no more than update.Size and one byte, and commits it once its size, SHA-256 and platform metadata verify.
 func decode(encodedPath string, update driver.Update) (string, error) {
 	in, err := os.Open(encodedPath)
 	if err != nil {
@@ -176,7 +170,11 @@ func decode(encodedPath string, update driver.Update) (string, error) {
 		return "", fmt.Errorf("updater: stage decoded download: %w", err)
 	}
 	part := out.Name()
-	_, err = io.Copy(out, io.LimitReader(brotli.NewReader(in), update.Size+1))
+	dec, err := updateencoding.NewReader(update.Encoding, in)
+	if err == nil {
+		_, err = io.Copy(out, io.LimitReader(dec, update.Size+1))
+		dec.Close()
+	}
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
 	}
@@ -194,7 +192,7 @@ func decode(encodedPath string, update driver.Update) (string, error) {
 		_ = os.Remove(part)
 		return "", err
 	}
-	dst, err := commitVerified(dir, strings.TrimSuffix(u.Path, encodedSuffix), part, "", verified)
+	dst, err := commitVerified(dir, strings.TrimSuffix(u.Path, updatemanifest.EncodedSuffix(update.Encoding)), part, "", verified)
 	if err != nil {
 		_ = os.Remove(part)
 		return "", err

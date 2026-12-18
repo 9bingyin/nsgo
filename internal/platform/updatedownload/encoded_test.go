@@ -90,7 +90,7 @@ func TestDownloadRejectsBrotliPackages(t *testing.T) {
 		"decodes to other bytes": {brotliPackage, encodedFixture(t, brotliPackage, []byte("portable executablE\n")), "SHA-256"},
 		"unknown encoding": {brotliPackage, func() driver.Update {
 			u := encodedFixture(t, brotliPackage, body)
-			u.Encoding = "zstd"
+			u.Encoding = "lz4"
 			return u
 		}(), "encoding"},
 	} {

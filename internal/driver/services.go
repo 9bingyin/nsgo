@@ -28,7 +28,7 @@ type Update struct {
 	Sources  []string
 	SHA256   string
 	Size     int64
-	// Encoding is how the file at Download is compressed, "" for none (updatemanifest.EncodingBrotli), and EncodedSHA256 and EncodedSize that file's digest and length: SHA256 and Size are then the decoded package's.
+	// Encoding is how the file at Download is compressed, "" for none (updatemanifest's encodings), and EncodedSHA256 and EncodedSize that file's digest and length: SHA256 and Size are then the decoded package's.
 	Encoding      string
 	EncodedSHA256 string
 	EncodedSize   int64

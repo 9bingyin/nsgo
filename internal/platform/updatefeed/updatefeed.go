@@ -87,7 +87,7 @@ func Find(ctx context.Context, c updates.Config, r driver.UpdateRequest, match M
 		// A compressed package installs as the file it decodes to, which its name without the encoding's suffix names.
 		decoded := link
 		if pkg.Encoding != "" {
-			decoded = strings.TrimSuffix(link, updatemanifest.EncodedSuffix)
+			decoded = strings.TrimSuffix(link, updatemanifest.EncodedSuffix(pkg.Encoding))
 		}
 		if u.URL == "" {
 			// A release without a page offers its package's download instead.

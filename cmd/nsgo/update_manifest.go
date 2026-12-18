@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/internal/brotli"
+	"github.com/nsgo-dev/nsgo/internal/updateencoding"
 	"github.com/nsgo-dev/nsgo/internal/updatemanifest"
 )
 
@@ -150,7 +150,8 @@ var manifestSystems = []string{"macos", "windows", "linux", "android"}
 // Windows .exe is a setup, as nsgo build's installers are, unless the
 // command line says it is a portable executable.
 func packageKind(system, name string) (updatemanifest.Kind, bool) {
-	name = strings.TrimSuffix(strings.ToLower(name), updatemanifest.EncodedSuffix)
+	name = strings.ToLower(name)
+	name = strings.TrimSuffix(name, updatemanifest.EncodedSuffix(updatemanifest.EncodingOf(name)))
 	for _, k := range []struct {
 		suffix string
 		kind   updatemanifest.Kind
@@ -166,7 +167,7 @@ func packageKind(system, name string) (updatemanifest.Kind, bool) {
 	return "", false
 }
 
-// manifestPackage describes the package at path, which the manifest names by ref: one whose ref ends in .br is compressed with Brotli, and described as it decodes too.
+// manifestPackage describes the package at path, which the manifest names by ref: one whose ref ends in an encoding's suffix, such as .zst, is compressed, and described as it decodes too.
 func manifestPackage(path, ref string, kind updatemanifest.Kind) (updatemanifest.Package, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -181,15 +182,21 @@ func manifestPackage(path, ref string, kind updatemanifest.Kind) (updatemanifest
 		return updatemanifest.Package{}, fmt.Errorf("%s is empty", path)
 	}
 	pkg := updatemanifest.Package{URL: ref, Size: n, SHA256: sum, Kind: kind}
-	if !strings.HasSuffix(ref, updatemanifest.EncodedSuffix) {
+	encoding := updatemanifest.EncodingOf(ref)
+	if encoding == "" {
 		return pkg, nil
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return updatemanifest.Package{}, err
 	}
-	pkg.Encoding, pkg.EncodedSize, pkg.EncodedSHA256 = updatemanifest.EncodingBrotli, n, sum
-	if pkg.Size, pkg.SHA256, err = digest(brotli.NewReader(f)); err != nil {
-		return updatemanifest.Package{}, fmt.Errorf("%s: decode Brotli: %w", path, err)
+	pkg.Encoding, pkg.EncodedSize, pkg.EncodedSHA256 = encoding, n, sum
+	dec, err := updateencoding.NewReader(encoding, f)
+	if err == nil {
+		pkg.Size, pkg.SHA256, err = digest(dec)
+		dec.Close()
+	}
+	if err != nil {
+		return updatemanifest.Package{}, fmt.Errorf("%s: decode %s: %w", path, encoding, err)
 	}
 	if pkg.Size == 0 {
 		return updatemanifest.Package{}, fmt.Errorf("%s decodes to nothing", path)

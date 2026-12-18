@@ -584,3 +584,11 @@ func TestEncodedPackage(t *testing.T) {
 		}
 	}
 }
+
+func TestEncodingOf(t *testing.T) {
+	for name, want := range map[string]string{"app.exe.br": EncodingBrotli, "app.exe.zst": EncodingZstd, "app.AppImage.xz": EncodingXZ, "app.exe": ""} {
+		if got := EncodingOf(name); got != want {
+			t.Errorf("EncodingOf(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
