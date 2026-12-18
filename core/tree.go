@@ -112,6 +112,7 @@ type Tree struct {
 	labels, labelled []*node
 	// tooltips registers anchors; described retains their previous description targets.
 	tooltips, described []*node
+	dirtyTooltips       []*node
 	tooltipsDirty       bool
 	headerViews         []*node
 	inputBars           []*node
@@ -1675,7 +1676,9 @@ func (t *Tree) discard(n *node) {
 	}
 	n.deleted = true
 	t.invalidateBackPlacesFor(n)
-	if n.tip != nil || n.tooltipDescription != "" || n.hasFlag(flagHasTooltip) {
+	if n.tip != nil {
+		t.queueDirtyTooltip(n)
+	} else if n.tooltipDescription != "" || n.hasFlag(flagHasTooltip) {
 		t.tooltipsDirty = true
 	} else {
 		t.noteTooltipChange(n)
