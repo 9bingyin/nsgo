@@ -5705,7 +5705,12 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
             if (n.shiftAcross) l.translateX += n.shift * density;
             else l.translateY += n.shift * density;
         }
-        l.apply(n.view, n.background);
+        // Whether the opacity moves, for Look.apply to keep the shadows a fade would cut off.
+        boolean fading = n.fading
+                || (n.keyframer != null && n.keyframer.isRunning() && n.keyframes.fades())
+                || (n.values != null && n.values.has(Animator.PROP_OPACITY))
+                || (n.appear != null && n.appear.property != LayoutTransition.SCALE);
+        l.apply(n.view, n.background, fading);
         followScale(n, Math.max(Math.abs(l.scaleX), Math.abs(l.scaleY)));
         if (!backdropAncestors.isEmpty()) {
             // A container records what is behind its backdrop children as it draws, so a sibling that moves or changes redraws it.
@@ -6288,6 +6293,12 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
         g.scaleY = n.view.getScaleY();
         g.transition = layoutDelete;
         g.start = batchTime;
+        if (layoutDelete.property != LayoutTransition.SCALE && n.background != null && n.background.drawsOutside()) {
+            // As Look.apply does while an opacity moves: a layer of its bounds would cut off its shadows and outline.
+            n.background.flattened = true;
+            n.view.forceHasOverlappingRendering(false);
+            n.view.invalidate();
+        }
         // The overlay draws it where it was and passes it no touches.
         g.overlay.add(n.view);
         ghosts.add(g);
@@ -8019,12 +8030,14 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
         runKeyframes(n, keyframes);
         boolean fresh = n.fresh;
         n.fresh = false;
+        n.fading = false;
         if (duration == 0 || n.shown == null || fresh) {
             n.shown = look;
             paint(n);
             return;
         }
         Look from = n.shown;
+        n.fading = Look.has(properties, Protocol.TRANSITION_OPACITY) && from.opacity != look.opacity;
         n.shown = Look.mix(from, look, 0, properties);
         paint(n);
         ValueAnimator animator = ValueAnimator.ofFloat(0, 1);
@@ -8036,6 +8049,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
             n.shown = Look.mix(from, look, (float) a.getAnimatedValue(), properties);
             paint(n);
         });
+        if (n.fading) animator.addListener(settled(n, animator, () -> n.fading = false));
         n.animator = animator;
         animator.start();
     }
@@ -8112,6 +8126,25 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
         }
     }
 
+    /** Repaints n once anim ends without being cancelled, after done, so a view whose opacity stopped moving fades through a layer again. */
+    private android.animation.Animator.AnimatorListener settled(Node n, ValueAnimator anim, Runnable done) {
+        return new android.animation.AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override
+            public void onAnimationCancel(android.animation.Animator a) {
+                cancelled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(android.animation.Animator a) {
+                if (cancelled || (n.animator != anim && n.keyframer != anim)) return;
+                done.run();
+                paint(n);
+            }
+        };
+    }
+
     private static void stopKeyframes(Node n) {
         if (n.keyframeVisibility != null) n.keyframeVisibility.stop();
         n.keyframeVisibility = null;
@@ -8132,6 +8165,7 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
         a.setInterpolator(new LinearInterpolator());
         a.setRepeatCount(keyframes.iterations > 0 ? keyframes.iterations - 1 : ValueAnimator.INFINITE);
         a.addUpdateListener(v -> paint(n));
+        if (keyframes.fades()) a.addListener(settled(n, a, () -> {}));
         n.keyframer = a;
         a.start();
         if (keyframes.iterations <= 0) {
@@ -9957,6 +9991,8 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
         int rippleFlags, rippleColor;
         float rippleRadius;
         ValueAnimator animator;
+        /** Whether the transition moving the look moves its opacity. */
+        boolean fading;
         /** The keyframe animation running over the look, and what it runs. */
         Keyframes keyframes;
         ValueAnimator keyframer;
