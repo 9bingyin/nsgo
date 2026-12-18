@@ -149,6 +149,7 @@ var itemNames = map[ItemKind]string{
 	ItemCapture:         "capture",
 	ItemRenderDrawing:   "render-drawing",
 	ItemTrimMemory:      "trim-memory",
+	ItemEditCommand:     "edit-command",
 }
 
 // TraceLine is the item as traces print it: its kind, its view and what

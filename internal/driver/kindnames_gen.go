@@ -149,6 +149,7 @@ var itemKindNames = map[ItemKind]string{
 	ItemClearTextSelection:      "ItemClearTextSelection",
 	ItemClearClipboard:          "ItemClearClipboard",
 	ItemInsertText:              "ItemInsertText",
+	ItemEditCommand:             "ItemEditCommand",
 }
 
 // String returns the kind's name, as a log or an event prints it.
