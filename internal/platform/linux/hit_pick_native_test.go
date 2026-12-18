@@ -35,9 +35,10 @@ func TestViewClassUsesGTKContains(t *testing.T) {
 	}
 }
 
-// TestNativePickingFollowsPointerEvents checks GTK's picking skips a
-// pointer-events:none view and its subtree, through can_target, while a
-// box-none parent still lets GTK reach the field it hosts.
+// TestNativePickingFollowsPointerEvents checks GTK's picking enters only
+// views on the way to a native widget, through can_target: it skips a
+// pointer-events:none view and a plain view holding none, while a box-none
+// parent still lets GTK reach the field it hosts.
 func TestNativePickingFollowsPointerEvents(t *testing.T) {
 	if testing.Short() {
 		t.Skip("opens a window")
@@ -68,7 +69,7 @@ func TestNativePickingFollowsPointerEvents(t *testing.T) {
 	var (
 		below, none, boxnone, pickedBelow, pickedField uintptr
 		field                                          *view
-		noneTarget, boxTarget                          int32
+		noneTarget, boxTarget, belowTarget             int32
 	)
 	deadline := time.Now().Add(10 * time.Second)
 	for {
@@ -105,6 +106,7 @@ func TestNativePickingFollowsPointerEvents(t *testing.T) {
 	w.onLoop(t, func() {
 		noneTarget = getCanTarget(none)
 		boxTarget = getCanTarget(boxnone)
+		belowTarget = getCanTarget(below)
 		pickedBelow = gtkWidgetPick(w.surface, 50, 50, gtkPickDefault)
 		if b, ok := w.surfaceBounds(field); ok {
 			pickedField = gtkWidgetPick(w.surface, float64(b.Origin.X+b.Size.Width/2), float64(b.Origin.Y+b.Size.Height/2), gtkPickDefault)
@@ -116,8 +118,11 @@ func TestNativePickingFollowsPointerEvents(t *testing.T) {
 	if boxTarget == 0 {
 		t.Error("pointer-events:box-none view can_target = 0, hides its children from GTK")
 	}
-	if pickedBelow == 0 || pickedBelow != below {
-		t.Errorf("picked %#x over pointer-events:none, want the view below %#x", pickedBelow, below)
+	if belowTarget != 0 {
+		t.Errorf("plain view can_target = %d, want 0: it holds no native widget", belowTarget)
+	}
+	if pickedBelow == 0 || pickedBelow == none || pickedBelow == below {
+		t.Errorf("picked %#x over pointer-events:none, want neither it %#x nor the plain view below %#x", pickedBelow, none, below)
 	}
 	if field == nil || field.entry == 0 {
 		t.Fatal("box-none field never mounted an entry")

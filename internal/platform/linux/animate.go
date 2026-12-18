@@ -63,7 +63,7 @@ func (w *window) setStyle(v *view, s *driver.ViewStyle) {
 			w.animate(v)
 		}
 	}
-	cursorChanged := !v.cursorSet || v.style.Cursor != s.Cursor || v.style.CursorImage != s.CursorImage
+	cursorChanged := v.style.Cursor != s.Cursor || v.style.CursorImage != s.CursorImage
 	v.style, v.styled, v.transition = *s, true, nil
 	if cursorChanged {
 		w.setCursor(v)
