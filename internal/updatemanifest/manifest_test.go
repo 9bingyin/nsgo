@@ -550,3 +550,37 @@ func TestNotesRules(t *testing.T) {
 		}
 	}
 }
+
+// A compressed package lists its decoded size and digest, which old readers check the downloaded file against and refuse, and the file's own.
+func TestEncodedPackage(t *testing.T) {
+	r := sampleRelease()
+	r.Targets = map[string][]Package{"windows_x64": {{URL: "hello-1.2.0.exe.br", Size: 9, SHA256: strings.Repeat("ab", 32), Kind: Exe,
+		Encoding: EncodingBrotli, EncodedSize: 4, EncodedSHA256: strings.Repeat("cd", 32)}}}
+	m := Manifest{Releases: []Release{r}}
+	data, err := m.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "      kind: exe\n      encoding: br\n      encoded_size: 4\n") {
+		t.Errorf("Marshal wrote\n%s", data)
+	}
+	f, err := Parse(data)
+	if err != nil || !reflect.DeepEqual(f.Manifest, m) {
+		t.Fatalf("Parse read %+v, %v", f, err)
+	}
+	for _, tc := range []struct{ old, new string }{
+		{"url: hello-1.2.0.exe.br", "url: hello-1.2.0.exe"},
+		{"encoding: br", "encoding: zstd"},
+		{"encoded_size: 4", "encoded_size: 0"},
+		{"      encoding: br\n", ""},
+		{"cdcdcdcd", "CDCDCDCD"},
+	} {
+		bad := strings.Replace(string(data), tc.old, tc.new, 1)
+		if bad == string(data) {
+			t.Fatalf("%q is not in the manifest", tc.old)
+		}
+		if _, err := Parse([]byte(bad)); err == nil {
+			t.Errorf("Parse read %q in place of %q", tc.new, tc.old)
+		}
+	}
+}

@@ -203,7 +203,7 @@ func (p *project) verifyUpdateManifest(file string, targets []string, checkInter
 			if err != nil {
 				return fmt.Errorf("%s: %w", target, err)
 			}
-			if got.Size != pkg.Size || got.SHA256 != pkg.SHA256 {
+			if !sameFile(got, pkg) {
 				return fmt.Errorf("%s: %s: size or SHA-256 differs from the release's", target, pkg.URL)
 			}
 		}

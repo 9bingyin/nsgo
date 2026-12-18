@@ -28,8 +28,12 @@ type Update struct {
 	Sources  []string
 	SHA256   string
 	Size     int64
-	Managed  UpdateManaged
-	Store    string
+	// Encoding is how the file at Download is compressed, "" for none (updatemanifest.EncodingBrotli), and EncodedSHA256 and EncodedSize that file's digest and length: SHA256 and Size are then the decoded package's.
+	Encoding      string
+	EncodedSHA256 string
+	EncodedSize   int64
+	Managed       UpdateManaged
+	Store         string
 	// Source and Accepted are what the updater keeps for the next check (UpdateRequest).
 	Source   string
 	Accepted map[string]string

@@ -180,8 +180,9 @@ func feedReleases(f *updatemanifest.File, path, base, from, dir string, trusted 
 			return nil, err
 		}
 	}
-	// place checks the file a manifest lists by ref, if it is there, against size and sum, and gives the ref the feed lists it by.
-	place := func(what, ref string, size int64, sum string) (string, error) {
+	// place checks the file a manifest lists as want, if it is there, and gives the ref the feed lists it by.
+	place := func(what string, want updatemanifest.Package) (string, error) {
+		ref := want.URL
 		file, err := localPackage(from, ref)
 		if err != nil || file == "" {
 			return ref, err
@@ -191,7 +192,7 @@ func feedReleases(f *updatemanifest.File, path, base, from, dir string, trusted 
 			if err != nil {
 				return "", err
 			}
-			if got.Size != size || got.SHA256 != sum {
+			if !sameFile(got, want) {
 				return "", fmt.Errorf("%s: %s: %s: size or SHA-256 differs from the manifest's", path, what, ref)
 			}
 		} else if !errors.Is(err, os.ErrNotExist) {
@@ -219,7 +220,7 @@ func feedReleases(f *updatemanifest.File, path, base, from, dir string, trusted 
 		for target, pkgs := range r.Targets {
 			for i, pkg := range pkgs {
 				var err error
-				if pkgs[i].URL, err = place(target, pkg.URL, pkg.Size, pkg.SHA256); err != nil {
+				if pkgs[i].URL, err = place(target, pkg); err != nil {
 					return nil, err
 				}
 			}
@@ -231,7 +232,7 @@ func feedReleases(f *updatemanifest.File, path, base, from, dir string, trusted 
 				continue
 			}
 			var err error
-			if n.File.URL, err = place("notes", n.File.URL, n.File.Size, n.File.SHA256); err != nil {
+			if n.File.URL, err = place("notes", updatemanifest.Package{URL: n.File.URL, Size: n.File.Size, SHA256: n.File.SHA256}); err != nil {
 				return nil, err
 			}
 			r.Notes[lang] = n

@@ -19,8 +19,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/internal/brotli"
 	"github.com/nsgo-dev/nsgo/internal/driver"
 	"github.com/nsgo-dev/nsgo/internal/platform/imageload"
+)
+
+// The Brotli encoding of a package and the suffix of its URL, as the release manifest names them (updatemanifest.EncodingBrotli, updatemanifest.EncodedSuffix).
+const (
+	encodingBrotli = "br"
+	encodedSuffix  = ".br"
 )
 
 // VerifyPackage, when set by the platform backend (Linux), inspects embedded
@@ -126,8 +133,77 @@ var SourceStall = 30 * time.Second
 // atomically renaming it to an unpredictable filename in dir. Unverified,
 // rejected, or empty files are removed; non-empty partial files from
 // interrupted transfers are retained in caller-supplied directories so
-// retries resume instead of starting from zero.
+// retries resume instead of starting from zero. A package compressed with
+// Brotli (update.Encoding) is read and checked as the compressed file,
+// then decoded beside it and checked as the package.
 func Download(ctx context.Context, update driver.Update, dir string, progress func(driver.UpdateDownloadProgress)) (string, error) {
+	switch update.Encoding {
+	case "":
+		return download(ctx, update, dir, progress, true)
+	case encodingBrotli:
+	default:
+		return "", fmt.Errorf("updater: package encoding %q", update.Encoding)
+	}
+	if update.Size <= 0 {
+		return "", errors.New("updater: update package has no size")
+	}
+	if _, err := normalizeSHA256(update.SHA256); err != nil {
+		return "", err
+	}
+	encoded := update
+	encoded.Encoding, encoded.SHA256, encoded.Size = "", update.EncodedSHA256, update.EncodedSize
+	encodedPath, err := download(ctx, encoded, dir, progress, false)
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		ForgetVerified(encodedPath)
+		_ = os.Remove(encodedPath)
+	}()
+	return decode(encodedPath, update)
+}
+
+// decode writes the package the verified Brotli file at encodedPath holds beside it, reading no more than update.Size and one byte, and commits it once its size, SHA-256 and platform metadata verify.
+func decode(encodedPath string, update driver.Update) (string, error) {
+	in, err := os.Open(encodedPath)
+	if err != nil {
+		return "", fmt.Errorf("updater: open compressed download: %w", err)
+	}
+	defer in.Close()
+	dir := filepath.Dir(encodedPath)
+	out, err := os.CreateTemp(dir, ".nsgo-update-decode-*")
+	if err != nil {
+		return "", fmt.Errorf("updater: stage decoded download: %w", err)
+	}
+	part := out.Name()
+	_, err = io.Copy(out, io.LimitReader(brotli.NewReader(in), update.Size+1))
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(part)
+		return "", fmt.Errorf("updater: decode download: %w", err)
+	}
+	verified, err := verifyFile(part, update, true)
+	if err != nil {
+		_ = os.Remove(part)
+		return "", err
+	}
+	u, err := url.Parse(update.Download)
+	if err != nil {
+		_ = os.Remove(part)
+		return "", err
+	}
+	dst, err := commitVerified(dir, strings.TrimSuffix(u.Path, encodedSuffix), part, "", verified)
+	if err != nil {
+		_ = os.Remove(part)
+		return "", err
+	}
+	return dst, nil
+}
+
+// download reads update's file as Download describes; inspect also checks its platform package metadata (VerifyPackage), which a compressed file has none of.
+func download(ctx context.Context, update driver.Update, dir string, progress func(driver.UpdateDownloadProgress), inspect bool) (string, error) {
 	if update.Version == "" || update.Download == "" {
 		return "", errors.New("updater: update has no downloadable package")
 	}
@@ -181,7 +257,7 @@ func Download(ctx context.Context, update driver.Update, dir string, progress fu
 		existing = 0
 	}
 	if existing == update.Size {
-		if verified, err := verifyFile(partName, update); err == nil {
+		if verified, err := verifyFile(partName, update, inspect); err == nil {
 			report(existing, existing)
 			dst, err := commitVerified(dir, urls[0].Path, partName, metaName, verified)
 			if err != nil {
@@ -195,7 +271,7 @@ func Download(ctx context.Context, update driver.Update, dir string, progress fu
 
 	var errs []error
 	for i, source := range urls {
-		verified, err := downloadFrom(ctx, source, i == len(urls)-1, dir, partName, metaName, update, report)
+		verified, err := downloadFrom(ctx, source, i == len(urls)-1, dir, partName, metaName, update, inspect, report)
 		if err == nil {
 			dst, err := commitVerified(dir, urls[0].Path, partName, metaName, verified)
 			if err != nil {
@@ -217,7 +293,7 @@ func Download(ctx context.Context, update driver.Update, dir string, progress fu
 }
 
 // downloadFrom reads the rest of the package at partName from source, which last says is the last source to try, and verifies it. A source other than the last that sends nothing for SourceStall is left. Bytes that fail verification are removed; when they were resumed, source is asked once more for the whole package.
-func downloadFrom(ctx context.Context, source *url.URL, last bool, dir, partName, metaName string, update driver.Update, report imageload.Progress) (Verified, error) {
+func downloadFrom(ctx context.Context, source *url.URL, last bool, dir, partName, metaName string, update driver.Update, inspect bool, report imageload.Progress) (Verified, error) {
 	if !last {
 		var stop func()
 		ctx, report, stop = stallGuard(ctx, report)
@@ -232,7 +308,7 @@ func downloadFrom(ctx context.Context, source *url.URL, last bool, dir, partName
 	if err != nil {
 		return Verified{}, err
 	}
-	verified, err := verifyFile(partName, update)
+	verified, err := verifyFile(partName, update, inspect)
 	if err == nil {
 		return verified, nil
 	}
@@ -244,7 +320,7 @@ func downloadFrom(ctx context.Context, source *url.URL, last bool, dir, partName
 	if _, err := fetchFullToFile(ctx, source, partName, metaName, report); err != nil {
 		return Verified{}, err
 	}
-	verified, err = verifyFile(partName, update)
+	verified, err = verifyFile(partName, update, inspect)
 	if err != nil {
 		removePart(partName, metaName)
 		return Verified{}, err
@@ -659,8 +735,8 @@ func normalizeSHA256(digest string) (string, error) {
 	return digest, nil
 }
 
-// verifyFile checks the file at path against the size and SHA-256 the verified release manifest lists for update, then the platform's package metadata (VerifyPackage).
-func verifyFile(path string, update driver.Update) (Verified, error) {
+// verifyFile checks the file at path against the size and SHA-256 the verified release manifest lists for update, then, when inspect is set, the platform's package metadata (VerifyPackage).
+func verifyFile(path string, update driver.Update, inspect bool) (Verified, error) {
 	want, err := normalizeSHA256(update.SHA256)
 	if err != nil {
 		return Verified{}, err
@@ -689,7 +765,7 @@ func verifyFile(path string, update driver.Update) (Verified, error) {
 	if subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
 		return Verified{}, fmt.Errorf("updater: SHA-256 mismatch: got %s, want %s", got, want)
 	}
-	if VerifyPackage != nil {
+	if inspect && VerifyPackage != nil {
 		if _, err := f.Seek(0, io.SeekStart); err != nil {
 			return Verified{}, fmt.Errorf("updater: rewind verified download: %w", err)
 		}

@@ -84,14 +84,20 @@ func Find(ctx context.Context, c updates.Config, r driver.UpdateRequest, match M
 			continue
 		}
 		link := ref.String()
+		// A compressed package installs as the file it decodes to, which its name without the encoding's suffix names.
+		decoded := link
+		if pkg.Encoding != "" {
+			decoded = strings.TrimSuffix(link, updatemanifest.EncodedSuffix)
+		}
 		if u.URL == "" {
 			// A release without a page offers its package's download instead.
 			u.URL = link
 		}
-		if u.Download != "" || c.PageOnly || match == nil || !match(pkg.Kind, link) {
+		if u.Download != "" || c.PageOnly || match == nil || !match(pkg.Kind, decoded) {
 			continue
 		}
 		u.Download, u.SHA256, u.Size = link, pkg.SHA256, pkg.Size
+		u.Encoding, u.EncodedSHA256, u.EncodedSize = pkg.Encoding, pkg.EncodedSHA256, pkg.EncodedSize
 		u.Sources = reader.Sources(link)
 	}
 	return u

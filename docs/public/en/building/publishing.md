@@ -97,6 +97,7 @@ nsgo sign updates -o dist/nsgo-update.yaml -version 1.2.0 -build-number 12 \
 
 - Keep the packages in the manifest's folder: it lists them by relative paths, so a mirror of the folder serves everything.
 - The file name gives each package's kind; name it after the target when it does not: `dmg`, `zip`, `setup`, `exe`, `deb`, `pacman`, `appimage` or `apk`.
+- A package compressed with Brotli, named with `.br` after its own suffix such as `hello.exe.br`, is listed with its compressed and decoded sizes and digests: the updater downloads and checks the compressed file, then decodes and checks the package. Compress the packages that are not compressed already, such as a portable `exe`, with `brotli -q 11`.
 - A manifest already at `-o` is the base: a listed target replaces its packages, and another manifest given as an argument adds its targets, as machines that built different targets need.
 - `NSGO_UPDATES_KEY` may hold several secret keys separated by spaces, and each signs. Running the command again with another key adds its signature, for rotating keys or moving to a hybrid one.
 

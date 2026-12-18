@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/internal/brotli"
 	"github.com/nsgo-dev/nsgo/internal/updatemanifest"
 )
 
@@ -149,7 +150,7 @@ var manifestSystems = []string{"macos", "windows", "linux", "android"}
 // Windows .exe is a setup, as nsgo build's installers are, unless the
 // command line says it is a portable executable.
 func packageKind(system, name string) (updatemanifest.Kind, bool) {
-	name = strings.ToLower(name)
+	name = strings.TrimSuffix(strings.ToLower(name), updatemanifest.EncodedSuffix)
 	for _, k := range []struct {
 		suffix string
 		kind   updatemanifest.Kind
@@ -165,22 +166,48 @@ func packageKind(system, name string) (updatemanifest.Kind, bool) {
 	return "", false
 }
 
-// manifestPackage describes the package at path, which the manifest names by ref.
+// manifestPackage describes the package at path, which the manifest names by ref: one whose ref ends in .br is compressed with Brotli, and described as it decodes too.
 func manifestPackage(path, ref string, kind updatemanifest.Kind) (updatemanifest.Package, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return updatemanifest.Package{}, err
 	}
 	defer f.Close()
-	sum := sha256.New()
-	n, err := io.Copy(sum, f)
+	n, sum, err := digest(f)
 	if err != nil {
 		return updatemanifest.Package{}, err
 	}
 	if n == 0 {
 		return updatemanifest.Package{}, fmt.Errorf("%s is empty", path)
 	}
-	return updatemanifest.Package{URL: ref, Size: n, SHA256: hex.EncodeToString(sum.Sum(nil)), Kind: kind}, nil
+	pkg := updatemanifest.Package{URL: ref, Size: n, SHA256: sum, Kind: kind}
+	if !strings.HasSuffix(ref, updatemanifest.EncodedSuffix) {
+		return pkg, nil
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return updatemanifest.Package{}, err
+	}
+	pkg.Encoding, pkg.EncodedSize, pkg.EncodedSHA256 = updatemanifest.EncodingBrotli, n, sum
+	if pkg.Size, pkg.SHA256, err = digest(brotli.NewReader(f)); err != nil {
+		return updatemanifest.Package{}, fmt.Errorf("%s: decode Brotli: %w", path, err)
+	}
+	if pkg.Size == 0 {
+		return updatemanifest.Package{}, fmt.Errorf("%s decodes to nothing", path)
+	}
+	return pkg, nil
+}
+
+// digest is the length and SHA-256 of what r reads.
+func digest(r io.Reader) (int64, string, error) {
+	sum := sha256.New()
+	n, err := io.Copy(sum, r)
+	return n, hex.EncodeToString(sum.Sum(nil)), err
+}
+
+// sameFile reports whether got, a file's description, is the file want lists.
+func sameFile(got, want updatemanifest.Package) bool {
+	return got.Size == want.Size && got.SHA256 == want.SHA256 &&
+		got.Encoding == want.Encoding && got.EncodedSize == want.EncodedSize && got.EncodedSHA256 == want.EncodedSHA256
 }
 
 // relativeRef is the manifest's reference to the file at path, a path
@@ -226,7 +253,7 @@ func checkPackages(dir string, r *updatemanifest.Release) error {
 			if err != nil {
 				return fmt.Errorf("%s: %w", target, err)
 			}
-			if got.Size != pkg.Size || got.SHA256 != pkg.SHA256 {
+			if !sameFile(got, pkg) {
 				return fmt.Errorf("%s: %s: size or SHA-256 differs from %s", target, pkg.URL, updatemanifest.FileName)
 			}
 		}

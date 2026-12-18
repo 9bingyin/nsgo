@@ -36,6 +36,10 @@ type UpdateCheck struct {
 	Sources  []string
 	SHA256   string
 	Size     int64
+	// Encoding is how the file at Download is compressed, "" for none, and EncodedSHA256 and EncodedSize that file's digest and length; SHA256 and Size are then the decoded package's.
+	Encoding      string
+	EncodedSHA256 string
+	EncodedSize   int64
 	// Source and Accepted are what package updater keeps for its next check (UpdateRequest).
 	Source   string
 	Accepted map[string]string
@@ -205,7 +209,8 @@ func DownloadUpdate(ctx context.Context, update UpdateCheck, dir string, progres
 		return "", errors.New("core: update download is unavailable")
 	}
 	d := driver.Update{App: update.App, Current: update.Current, Version: update.Version, URL: update.URL,
-		Download: update.Download, Sources: update.Sources, SHA256: update.SHA256, Size: update.Size}
+		Download: update.Download, Sources: update.Sources, SHA256: update.SHA256, Size: update.Size,
+		Encoding: update.Encoding, EncodedSHA256: update.EncodedSHA256, EncodedSize: update.EncodedSize}
 	path, err := driver.UpdateDownload(ctx, d, dir, func(p driver.UpdateDownloadProgress) {
 		if progress != nil {
 			progress(UpdateDownloadProgress(p))
@@ -465,6 +470,7 @@ func (cx *Scope) CheckForUpdates(r UpdateRequest, done func(UpdateCheck)) {
 			c.Managed, c.Store = UpdaterManaged(u.Managed), u.Store
 			c.App, c.Current, c.Version, c.URL = u.App, u.Current, u.Version, u.URL
 			c.Download, c.Sources, c.SHA256, c.Size = u.Download, u.Sources, u.SHA256, u.Size
+			c.Encoding, c.EncodedSHA256, c.EncodedSize = u.Encoding, u.EncodedSHA256, u.EncodedSize
 			c.Source, c.Accepted = u.Source, u.Accepted
 			c.Releases = updateReleases(u)
 			if u.Err != "" {

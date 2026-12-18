@@ -139,3 +139,18 @@ func TestWindowsChannelsAndPhasedRollouts(t *testing.T) {
 		}
 	}
 }
+
+// A portable copy takes its executable compressed with Brotli, matched by the name it decodes to, and downloads the compressed file.
+func TestFindSelectsACompressedPackage(t *testing.T) {
+	key, _ := updatekey.Generate(updatekey.Ed25519)
+	r := windowsRelease("", "11", 0)
+	r.Targets["windows_x64"] = []updatemanifest.Package{{URL: "hello-11-windows-x64.exe.br", Size: 8, SHA256: strings.Repeat("06", 32), Kind: updatemanifest.Exe,
+		Encoding: updatemanifest.EncodingBrotli, EncodedSize: 3, EncodedSHA256: strings.Repeat("07", 32)}}
+	serve(t, map[string][]byte{manifestURL: signed(t, key, r)})
+	c := windowsConfig(key, portableCopy, defaultAction)
+	got := Find(context.Background(), c, driver.UpdateRequest{}, Windows(c))
+	if got.Download != "https://example.com/releases/latest/download/hello-11-windows-x64.exe.br" || got.Size != 8 || got.SHA256 != strings.Repeat("06", 32) ||
+		got.Encoding != "br" || got.EncodedSize != 3 || got.EncodedSHA256 != strings.Repeat("07", 32) {
+		t.Errorf("found %+v", got)
+	}
+}

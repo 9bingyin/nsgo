@@ -92,11 +92,21 @@ type Release struct {
 type Package struct {
 	// URL is where it downloads from: a path relative to the manifest, so that a mirror serving the release's directory serves it all, or an absolute https URL.
 	URL string
-	// Size is its length in bytes and SHA256 its digest in lowercase hex.
+	// Size is its length in bytes and SHA256 its digest in lowercase hex, once decoded when Encoding is set.
 	Size   int64
 	SHA256 string
 	Kind   Kind
+	// Encoding is how the file at URL is compressed: "" for none, or EncodingBrotli. EncodedSize and EncodedSHA256 are then that file's length and digest, which a download checks before it decodes the package.
+	Encoding      string
+	EncodedSize   int64
+	EncodedSHA256 string
 }
+
+// EncodingBrotli is a package compressed with Brotli (RFC 7932), whose URL ends in .br. A reader that knows no encoding downloads it as the package and refuses it, as its size and digest are the decoded package's.
+const EncodingBrotli = "br"
+
+// EncodedSuffix is the suffix the URL of a package compressed with Brotli ends in.
+const EncodedSuffix = ".br"
 
 // Notes are a release's notes in one language, in Markdown: the manifest carries their Text, or a File beside it holds them, whose size and SHA-256 the signed manifest pins, so that long notes in many languages keep the manifest small and mirrors serve them as they serve the packages.
 type Notes struct {
@@ -257,6 +267,11 @@ func (r *Release) write(w *writer, first, indent string) {
 			w.int(indent+"      ", "size", pkg.Size)
 			w.value(indent+"      ", "sha256", pkg.SHA256)
 			w.value(indent+"      ", "kind", string(pkg.Kind))
+			if pkg.Encoding != "" {
+				w.value(indent+"      ", "encoding", pkg.Encoding)
+				w.int(indent+"      ", "encoded_size", pkg.EncodedSize)
+				w.value(indent+"      ", "encoded_sha256", pkg.EncodedSHA256)
+			}
 		}
 	}
 }
@@ -380,6 +395,24 @@ func (pkg Package) validate() error {
 	}
 	if !kindName.MatchString(string(pkg.Kind)) {
 		return fmt.Errorf("%s: kind %q", pkg.URL, pkg.Kind)
+	}
+	switch pkg.Encoding {
+	case "":
+		if pkg.EncodedSize != 0 || pkg.EncodedSHA256 != "" {
+			return fmt.Errorf("%s: an encoded size or SHA-256 without an encoding", pkg.URL)
+		}
+	case EncodingBrotli:
+		if !strings.HasSuffix(pkg.URL, EncodedSuffix) {
+			return fmt.Errorf("%s: a package with encoding %s ends in %s", pkg.URL, pkg.Encoding, EncodedSuffix)
+		}
+		if pkg.EncodedSize <= 0 {
+			return fmt.Errorf("%s: encoded size %d", pkg.URL, pkg.EncodedSize)
+		}
+		if !sha256Hex.MatchString(pkg.EncodedSHA256) {
+			return fmt.Errorf("%s: encoded SHA-256 %q is not 64 lowercase hex digits", pkg.URL, pkg.EncodedSHA256)
+		}
+	default:
+		return fmt.Errorf("%s: encoding %q", pkg.URL, pkg.Encoding)
 	}
 	return nil
 }
@@ -547,6 +580,7 @@ func (d *decoder) release(n *node) Release {
 				}
 				r.Targets[target] = append(r.Targets[target], Package{
 					URL: d.str(item, "url", true), Size: d.int(item, "size", true), SHA256: d.str(item, "sha256", true), Kind: Kind(d.str(item, "kind", true)),
+					Encoding: d.str(item, "encoding", false), EncodedSize: d.int(item, "encoded_size", false), EncodedSHA256: d.str(item, "encoded_sha256", false),
 				})
 			}
 		}

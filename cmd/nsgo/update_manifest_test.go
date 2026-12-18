@@ -3,7 +3,10 @@ package main
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -392,5 +395,42 @@ func TestWindowsPortableRelease(t *testing.T) {
 	writeFiles(t, pkg, map[string]string{"assets/logo.png": "png", p.Name + ".com": "console"})
 	if _, err := releaseWindowsPortable(p, pkg, "x64"); err == nil || !strings.Contains(err.Error(), "assets") || !strings.Contains(err.Error(), p.Name+".com") {
 		t.Errorf("a package with resources: %v", err)
+	}
+}
+
+// A package compressed with Brotli is listed by its kind without the .br suffix, as it decodes, beside its compressed file's size and digest.
+func TestSignUpdatesCompressedPackage(t *testing.T) {
+	dir := t.TempDir()
+	// "portable executable\n", compressed with Brotli.
+	compressed, _ := hex.DecodeString("8f0980706f727461626c652065786563757461626c650a03")
+	if err := os.WriteFile(filepath.Join(dir, "app.exe.br"), compressed, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	key, _ := updatekey.Generate(updatekey.Ed25519)
+	t.Setenv("NSGO_UPDATES_KEY", key.String())
+	out := filepath.Join(dir, updatemanifest.FileName)
+	if err := signUpdates([]string{"-o", out, "-version", "1.0.0", "windows_x64:exe=" + filepath.Join(dir, "app.exe.br")}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	pkg := readRelease(t, out).Targets["windows_x64"][0]
+	body := sha256.Sum256([]byte("portable executable\n"))
+	file := sha256.Sum256(compressed)
+	if pkg.Kind != updatemanifest.Exe || pkg.Encoding != updatemanifest.EncodingBrotli || pkg.Size != 20 || pkg.SHA256 != hex.EncodeToString(body[:]) ||
+		pkg.EncodedSize != int64(len(compressed)) || pkg.EncodedSHA256 != hex.EncodeToString(file[:]) {
+		t.Errorf("listed %+v", pkg)
+	}
+	if kind, ok := packageKind("linux", "app.AppImage.br"); !ok || kind != updatemanifest.AppImage {
+		t.Errorf("packageKind of a compressed AppImage = %q, %v", kind, ok)
+	}
+	if err := signFeed([]string{"-o", filepath.Join(dir, "feed.yaml"), out}, io.Discard); err != nil {
+		t.Errorf("feed: %v", err)
+	}
+	// Another compressed file, of 4096 zero bytes, is not the one listed.
+	zeros, _ := hex.DecodeString("1fff0ff82700e2b14020f70000")
+	if err := os.WriteFile(filepath.Join(dir, "app.exe.br"), zeros, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := signFeed([]string{"-o", filepath.Join(dir, "feed.yaml"), out}, io.Discard); err == nil || !strings.Contains(err.Error(), "SHA-256") {
+		t.Errorf("changed compressed file: %v", err)
 	}
 }
