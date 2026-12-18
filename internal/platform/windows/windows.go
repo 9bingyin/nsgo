@@ -2065,7 +2065,7 @@ func (w *window) apply(b *driver.MountBatch) {
 			w.redrawView(v)
 		}
 		switch it.Kind {
-		case driver.ItemText, driver.ItemInputValue, driver.ItemSelection, driver.ItemInsertText, driver.ItemImage,
+		case driver.ItemText, driver.ItemInputValue, driver.ItemSelection, driver.ItemInsertText, driver.ItemEditCommand, driver.ItemImage,
 			driver.ItemCanvas, driver.ItemShader, driver.ItemShaderInput, driver.ItemShaderTransition,
 			driver.ItemVideoSeek, driver.ItemOverflow, driver.ItemNativeCommand, driver.ItemWebCommand,
 			driver.ItemViewStyle:
@@ -2168,6 +2168,10 @@ func (w *window) apply(b *driver.MountBatch) {
 			}
 		case driver.ItemInsertText:
 			// ItemInsertText is not implemented on Windows yet (#4599).
+		case driver.ItemEditCommand:
+			if v.field != nil {
+				w.editCommand(v.field, driver.EditAction(it.Count))
+			}
 		case driver.ItemEvents:
 			oldEvents := v.events
 			v.events = it.Events
