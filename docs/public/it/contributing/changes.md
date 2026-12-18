@@ -37,4 +37,4 @@ Un `fix` che modifica il codice senza modificare un test (un file `_test.go`, un
 - Aggiorna il documento i cui fatti cambiano: `docs/architecture/` per come funziona NSGo, `docs/public/` per come lo usano le app ([Documentazione e sito](docs.md)).
 - Mantieni equivalenti `README.md` e `docs/readme/README.zh-CN.md`.
 - Annota ciò che vedono gli utenti in una riga, come `(#12 by @you)`, in un file proprio in `changelog.d/` sotto il suo titolo, come `### Fixed` ([formato](https://github.com/nsgo-dev/nsgo/blob/main/changelog.d/README.md)).
-- Metti sotto `### Breaking` le modifiche che costringono le app a cambiare il codice, dicendo come aggiornare.
+- Metti sotto `### Breaking` le modifiche che costringono le app a cambiare il codice, dicendo come aggiornare. Una semplice rinomina o spostamento mantiene invece il vecchio nome per una versione minore, come dichiarazione di inoltro marcata `//go:fix inline` e `Deprecated:`, elencata sotto `### Deprecated` ([rinomine e spostamenti](https://github.com/nsgo-dev/nsgo/blob/main/docs/architecture/api-stability.md#renames-and-moves)).
