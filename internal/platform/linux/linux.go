@@ -390,8 +390,8 @@ type window struct {
 	customCursors    *customCursorCache
 
 	lastPointer  driver.Point
-	cursorText   *view         // the text whose widget shows a span's or selection cursor
-	cursorEdge   *view         // the view whose widget shows a resize-edge cursor
+	cursorText   *view         // the text whose span's or selection cursor the surface shows
+	cursorStale  bool          // a view's cursor changed since updatePointerCursor
 	down         driver.Event  // the last press: modifiers and click count
 	lastClick    *view         // the view the last left press hit, for click counting
 	clickSkip    int           // how many of GTK's count of the last left press came before lastClick's first
@@ -2056,6 +2056,7 @@ func (w *window) apply(b *driver.MountBatch) {
 				}
 				p.children = slices.Insert(p.children, at, v)
 				v.parent = p
+				w.addPickNatives(p, v.pickNatives)
 				w.keyframeChanged(v)
 				if v.viewStyle().BlendMode != driver.BlendNormal {
 					p.blendingChildren++
@@ -2087,7 +2088,13 @@ func (w *window) apply(b *driver.MountBatch) {
 			}
 		case driver.ItemRemove:
 			oldParent := v.parent
-			detached.Detach(&v.parent)
+			if v.pickNatives > 0 {
+				// Its ancestors' counts of native targets go down with it.
+				detached.Flush((*view).compactDetached)
+				v.detach()
+			} else {
+				detached.Detach(&v.parent)
+			}
 			if oldParent != nil {
 				w.keyframeChanged(v)
 			}
@@ -2120,7 +2127,7 @@ func (w *window) apply(b *driver.MountBatch) {
 				detached.Flush((*view).compactDetached)
 				w.retire(v, lb)
 			default:
-				if v.fx != nil {
+				if v.fx != nil || v.pickNatives > 0 {
 					detached.Flush((*view).compactDetached)
 					w.delete(v)
 				} else {
@@ -2307,9 +2314,7 @@ func (w *window) apply(b *driver.MountBatch) {
 				}
 				w.setValueDropProps(v, oldAcceptsValue)
 				if v.viewProps().PointerEvents != oldPE {
-					w.setViewPass(v, v.viewProps().PointerEvents == driver.PointerEventsBoxNone)
-					w.syncCanTarget(v)
-					w.syncPickClip(v)
+					w.syncPickTarget(v)
 					pointerTargetsDirty, cursorDirty, inputRegionDirty = true, true, true
 				}
 				w.accessChanged(v)
@@ -2567,7 +2572,8 @@ func (w *window) apply(b *driver.MountBatch) {
 	if pointerTargetsDirty {
 		w.hoverViews()
 	}
-	if cursorDirty {
+	if cursorDirty || w.cursorStale {
+		w.cursorStale = false
 		w.updatePointerCursor()
 	}
 	w.refreshSelection()
@@ -2601,6 +2607,7 @@ func (w *window) create(id driver.NodeID, kind driver.ViewKind) {
 	// sends them only when they differ.
 	v := &view{win: w, id: id, kind: kind, style: &driver.DefaultViewStyle, props: &driver.ZeroViewProps, born: w.batch}
 	v.widget = w.newViewWidget(v, false)
+	w.syncCanTarget(v)
 	w.syncPickClip(v)
 	w.views[id] = v
 	if kind == driver.KindModal {
@@ -2646,9 +2653,6 @@ func (w *window) delete(v *view) {
 	w.hovered.Forget(v.id)
 	if w.cursorText == v {
 		w.cursorText = nil
-	}
-	if w.cursorEdge == v {
-		w.cursorEdge = nil
 	}
 	if w.wheeled == v {
 		if v.glide == w.wheelMotion {
