@@ -17,6 +17,8 @@
 //	nsgo licenses [-target T] [-o FILE] [-overlay DIR] [dir]
 //	                                                     write the app's third-party license notices, with -o FILE (or standard output)
 //	                                                     and/or -overlay DIR for go build -overlay, for builds without nsgo build
+//	nsgo package [-target T] -from DIR [-o FILE] [-exe NAME] [-icon FILE] [-uninstaller-icon FILE] [-publisher P] [dir]
+//	                                                     package an already-built application directory into an installer without building
 //	nsgo shader [-kind auto|kage|wgsl|gpu-wgsl|gpu-kage] [-o file] <file...>
 //	                                                      precompile Kage or WGSL shaders to binary IR (.nsgoir)
 //	nsgo add    [-dry-run] [-y] [-diff] [-dir D] [-tests=false] name|@registry/name|module[@version][#component] ...
@@ -291,6 +293,17 @@ func main() {
 			dir = "."
 		}
 		err = licensesCommand(ctx, dir, o, os.Stdout)
+	case "package":
+		fs := flag.NewFlagSet("package", flag.ExitOnError)
+		o := bindPackageFlags(fs)
+		if err = parseCommand(fs, args, 1); err != nil {
+			break
+		}
+		dir := fs.Arg(0)
+		if dir == "" {
+			dir = "."
+		}
+		_, err = packageCommand(ctx, dir, o)
 	case "shader":
 		fs := flag.NewFlagSet("shader", flag.ExitOnError)
 		kind := fs.String("kind", "auto", "shader kind: auto, kage, wgsl, gpu-wgsl, or gpu-kage")
@@ -491,6 +504,7 @@ func usage() {
   nsgo check [-target all|macos_arm64,windows_x64,linux_x64,ios,web,...] [dir]
   nsgo i18n  [-source L] [dir]
   nsgo licenses [-target T] [-o FILE] [-overlay DIR] [dir]
+  nsgo package [-target T] -from DIR [-o FILE] [-exe NAME] [-icon FILE] [-uninstaller-icon FILE] [-publisher P] [dir]
   nsgo shader [-kind auto|kage|wgsl|gpu-wgsl|gpu-kage] [-o file] <file...>
   nsgo add    [-dry-run] [-y] [-diff] [-dir D] [-tests=false] name|@registry/name|module[@version][#component] ...
   nsgo add    -list [@registry] [words...]
