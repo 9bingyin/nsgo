@@ -243,6 +243,7 @@ type view struct {
 	axEnabled, axSelected, axExpandedSet bool
 	axExpanded                           bool
 	area                                 bool
+	axOrientation                        driver.AccessibilityOrientation
 }
 
 type surface struct {
