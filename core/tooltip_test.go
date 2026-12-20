@@ -236,3 +236,61 @@ func TestTooltipDescriptionsDirtyTracking(t *testing.T) {
 		t.Fatalf("restored description = %q, want %q", got, "Second hint")
 	}
 }
+
+func TestNestedTooltipShowsOnlyTheInnermost(t *testing.T) {
+	h := newHost(t, Size{Width: 300, Height: 300}, func(*Scope) Node {
+		return View{TestID: "outer", Tooltip: Text{Content: "row", TestID: "outer-tip"}, Children: []Node{
+			View{TestID: "inner", Tooltip: Text{Content: "pill", TestID: "inner-tip"}},
+		}}
+	})
+	h.tree.SetEnvironment(Environment{Idiom: IdiomDesktop})
+	h.commit()
+	shown := func(id string) bool {
+		if !h.exists(id) {
+			return false
+		}
+		for p := h.find(id); p != nil; p = p.parent {
+			if p.style.Display == DisplayNone {
+				return false
+			}
+		}
+		return true
+	}
+	rest := func() {
+		h.clock.Advance(tooltipDelay)
+		h.drain()
+		h.commit()
+	}
+	outer, inner := h.find("outer"), h.find("inner")
+	check := func(step string, wantOuter, wantInner bool) {
+		t.Helper()
+		if got := shown("outer-tip"); got != wantOuter {
+			t.Fatalf("%s: outer tooltip shown = %v, want %v", step, got, wantOuter)
+		}
+		if got := shown("inner-tip"); got != wantInner {
+			t.Fatalf("%s: inner tooltip shown = %v, want %v", step, got, wantInner)
+		}
+	}
+
+	h.tree.Dispatch(driver.Event{Kind: driver.EventMouseEnter, ID: outer.id})
+	rest()
+	check("on the outer view", true, false)
+
+	h.tree.Dispatch(driver.Event{Kind: driver.EventMouseEnter, ID: inner.id})
+	rest()
+	check("on the inner view", false, true)
+
+	h.tree.Dispatch(driver.Event{Kind: driver.EventMouseLeave, ID: inner.id})
+	rest()
+	check("back on the outer view", true, false)
+
+	h.tree.Dispatch(driver.Event{Kind: driver.EventMouseLeave, ID: outer.id})
+	rest()
+	check("off both", false, false)
+
+	// A platform may report the inner view's enter before its ancestor's.
+	h.tree.Dispatch(driver.Event{Kind: driver.EventMouseEnter, ID: inner.id})
+	h.tree.Dispatch(driver.Event{Kind: driver.EventMouseEnter, ID: outer.id})
+	rest()
+	check("entered inner first", false, true)
+}
