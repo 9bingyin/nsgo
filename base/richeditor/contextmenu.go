@@ -8,7 +8,6 @@ import (
 // contextMenu is the content's secondary click on the desktops: an app's menu around the editor (base.ContextMenu, core.ProvideInputContextMenu) opens if there is one; otherwise a click inside a non-empty selection keeps it, one elsewhere moves the caret there, and the edit menu opens at the pointer as the platform's own context menu, offering what menuActions leaves, as the touch edit menu does.
 func (v *rv) contextMenu(app func(core.ContextMenuEvent)) func(core.ContextMenuEvent) {
 	return func(e core.ContextMenuEvent) {
-		v.link.hide()
 		if app != nil {
 			app(e)
 			return
