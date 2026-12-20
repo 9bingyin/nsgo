@@ -103,7 +103,66 @@ func TestSecretsUnavailable(t *testing.T) {
 		if err := s.Delete("a"); !errors.Is(err, core.ErrSecretsUnavailable) {
 			t.Errorf("%s: Delete: %v", name, err)
 		}
+		if b := s.Backend(); b.Available {
+			t.Errorf("%s: Backend() = %+v, want unavailable", name, b)
+		}
 		cx.Dispose()
+	}
+}
+
+type describedSecrets struct {
+	driver.MemorySecrets
+	backend driver.SecretBackend
+	last    driver.SecretItem
+}
+
+func (d *describedSecrets) DescribeSecretBackend(item driver.SecretItem) driver.SecretBackend {
+	d.last = item
+	return d.backend
+}
+
+func TestSecretsBackend(t *testing.T) {
+	store := &describedSecrets{
+		backend: driver.SecretBackend{
+			Kind:      driver.SecretBackendAppleKeychain,
+			Name:      "Apple Keychain",
+			Detail:    "Data Protection Keychain",
+			Available: true,
+		},
+	}
+	root := core.NewRoot(core.RootOptions{Secrets: store})
+	defer root.Dispose()
+
+	s := root.Secrets()
+	s.Service = "crychic.moe"
+	s.AccessGroup = "TEAM.crychic"
+	got := s.Backend()
+	if got != store.backend {
+		t.Fatalf("Backend() = %+v, want %+v", got, store.backend)
+	}
+	if store.last.Service != "crychic.moe" || store.last.AccessGroup != "TEAM.crychic" {
+		t.Fatalf("DescribeSecretBackend saw %+v", store.last)
+	}
+
+	denied := root.Child()
+	denied.ProvideAccess(denyAll{})
+	if b := denied.Secrets().Backend(); b.Available {
+		t.Fatalf("denied scope Backend() = %+v, want unavailable", b)
+	}
+
+	part := root.Child()
+	part.ProvideAccess(secretsOnly{})
+	part.ProvideSecrets("plugin")
+	escaped := part.Secrets()
+	escaped.AccessGroup = "TEAM.shared"
+	if b := escaped.Backend(); b.Available {
+		t.Fatalf("escaped partition Backend() = %+v, want unavailable", b)
+	}
+
+	memRoot := core.NewRoot(core.RootOptions{Secrets: &driver.MemorySecrets{}})
+	defer memRoot.Dispose()
+	if b := memRoot.Secrets().Backend(); !b.Available || b.Kind != core.SecretBackendMemory {
+		t.Fatalf("MemorySecrets Backend() = %+v", b)
 	}
 }
 

@@ -35,6 +35,33 @@ type SecretItem struct {
 	Accessible SecretAccessible
 }
 
+// SecretBackendKind identifies the platform mechanism backing a SecretStore.
+type SecretBackendKind string
+
+const (
+	SecretBackendUnavailable              SecretBackendKind = ""
+	SecretBackendAppleKeychain            SecretBackendKind = "apple_keychain"
+	SecretBackendWindowsCredentialManager SecretBackendKind = "windows_credential_manager"
+	SecretBackendFreedesktopSecretService SecretBackendKind = "freedesktop_secret_service"
+	SecretBackendAndroidKeystore          SecretBackendKind = "android_keystore"
+	SecretBackendMiniprogramStorage       SecretBackendKind = "miniprogram_storage"
+	SecretBackendMemory                   SecretBackendKind = "memory"
+)
+
+// SecretBackend describes the platform secure store backing core.Secrets.
+type SecretBackend struct {
+	Kind      SecretBackendKind
+	Name      string
+	Detail    string
+	Available bool
+}
+
+// SecretBackendDescriber is optionally implemented by a SecretStore to report
+// which platform backend stores its secrets without triggering user prompts.
+type SecretBackendDescriber interface {
+	DescribeSecretBackend(item SecretItem) SecretBackend
+}
+
 // SecretStore is where a platform keeps an app's secrets (core.Secrets). Its methods may be called on any goroutine and may wait for the system, as a keychain asking the user or Android's runtime does.
 type SecretStore interface {
 	// ReadSecret returns the value of item, ok false without one.
@@ -84,6 +111,14 @@ func (m *MemorySecrets) DeleteSecret(item SecretItem) error {
 	defer m.mu.Unlock()
 	delete(m.items, item.key())
 	return nil
+}
+
+func (*MemorySecrets) DescribeSecretBackend(SecretItem) SecretBackend {
+	return SecretBackend{
+		Kind:      SecretBackendMemory,
+		Name:      "Memory",
+		Available: true,
+	}
 }
 
 // Items returns a copy of what the store holds, each item with the Accessible it was last written with.
