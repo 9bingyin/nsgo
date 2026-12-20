@@ -9,11 +9,13 @@ import (
 )
 
 var (
+	gtkTextBufferGetCanUndo func(uintptr) int32
 	gtkTextBufferGetCanRedo func(uintptr) int32
 	gdkMenuKey              uint32 = 0xff67
 )
 
 func bindEditCommands() {
+	purego.RegisterLibFunc(&gtkTextBufferGetCanUndo, gtkLib, "gtk_text_buffer_get_can_undo")
 	purego.RegisterLibFunc(&gtkTextBufferGetCanRedo, gtkLib, "gtk_text_buffer_get_can_redo")
 }
 
@@ -42,7 +44,7 @@ func (w *window) inputEdits(v *view) driver.EditAction {
 	if widget == 0 {
 		return 0
 	}
-	c := v.inputConfig()
+	c := v.input
 	editable := !c.Readonly && !c.Disabled
 	var acts driver.EditAction
 	set := func(a driver.EditAction, on bool) {

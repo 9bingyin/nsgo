@@ -51,7 +51,7 @@ func TestInputContextMenuGoesToTheApp(t *testing.T) {
 	waitForTitle(t, w, title)
 	field := func(id string) *view {
 		for _, v := range w.views {
-			if v != nil && v.viewProps().TestID == id && v.entry != 0 {
+			if v != nil && v.props.TestID == id && v.entry != 0 {
 				return v
 			}
 		}

@@ -1,6 +1,16 @@
 package android
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/nsgo-dev/nsgo/internal/driver"
+	"github.com/nsgo-dev/nsgo/internal/testhost"
+)
 
 // TestInputFieldCompositionEndsBeforeBlur compiles and runs the real Android
 // InputField.java on the host JVM to verify that losing focus (or becoming
