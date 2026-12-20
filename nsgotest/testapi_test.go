@@ -1,6 +1,7 @@
 package nsgotest
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
