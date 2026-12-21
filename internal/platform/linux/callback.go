@@ -42,7 +42,6 @@ var (
 	cbScrollDecelerate uintptr
 	cbKeyPressed       uintptr
 	cbKeyReleased      uintptr
-	cbModifiers        uintptr
 	cbPinchTimeout     uintptr
 
 	cbCaretBlink                            uintptr
@@ -168,7 +167,6 @@ func init() {
 	cbScrollDecelerate = newCallback(scrollDecelerateCallback)
 	cbKeyPressed = newCallback(keyPressedCallback)
 	cbKeyReleased = newCallback(keyReleasedCallback)
-	cbModifiers = newCallback(modifiersCallback)
 	cbPinchTimeout = newCallback(pinchTimeoutCallback)
 
 	cbCaretBlink = newCallback(caretBlinkCallback)
