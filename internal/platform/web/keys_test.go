@@ -88,6 +88,14 @@ func TestKeysComeUpAsThePageLosesThem(t *testing.T) {
 	wait("the mounted pad", func() bool { return find("pad").Truthy() })
 	scope.Post(pad.Focus)
 	wait("the pad's focus", func() bool { return find("pad").Equal(doc.Get("activeElement")) })
+	// activeElement changes inside focus(). Let that mount return before dispatchEvent asks the engine synchronously whether it consumed the key.
+	applied := make(chan struct{})
+	scope.Post(func() { close(applied) })
+	select {
+	case <-applied:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for the focus mount to return")
+	}
 	key := func(kind, key, code string, shift, meta, repeat bool) {
 		find("pad").Call("dispatchEvent", js.Global().Get("KeyboardEvent").New(kind, map[string]any{
 			"key": key, "code": code, "shiftKey": shift, "metaKey": meta, "repeat": repeat, "bubbles": true, "cancelable": true,
