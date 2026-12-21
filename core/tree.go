@@ -4088,18 +4088,24 @@ func (t *Tree) Dispatch(ev driver.Event) {
 	case driver.EventWheel:
 		t.wheel(n, ev)
 	case driver.EventContextMenu:
+		var anchor Bounds
 		if in := n.input; in != nil {
 			in.edits = EditAction(ev.Count)
+			anchor = inputContextMenuAnchor(t.surfaceBounds(n), ev.Page, ev.Bounds)
 		}
 		if !n.labelProps().Disabled {
 			if tn := n.text; tn != nil && len(tn.spans) > 0 {
 				if sp := tn.spanAt(ev.Index); sp != nil && sp.contextMenu != nil && sp.style.Visibility != VisibilityHidden {
-					t.within(n.owner, func() { sp.contextMenu(ContextMenuEvent{ev.Point, ev.Page, ev.Modifiers}) })
+					t.within(n.owner, func() {
+						sp.contextMenu(ContextMenuEvent{Position: ev.Point, PagePosition: ev.Page, Modifiers: ev.Modifiers})
+					})
 					break
 				}
 			}
 			if h.contextMenu != nil {
-				t.within(n.owner, func() { h.contextMenu(ContextMenuEvent{ev.Point, ev.Page, ev.Modifiers}) })
+				t.within(n.owner, func() {
+					h.contextMenu(ContextMenuEvent{Position: ev.Point, PagePosition: ev.Page, Modifiers: ev.Modifiers, Anchor: anchor})
+				})
 			}
 		}
 	case driver.EventPressOutside:
