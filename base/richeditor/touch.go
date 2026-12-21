@@ -329,7 +329,7 @@ func (v *rv) longPress(pt, page core.Point) {
 	v.touch.drag = nil
 	v.touch.hasSweep, v.touch.sweepFrom, v.touch.sweepTo = hasWord, wordFrom, wordTo
 	v.touch.menuOnLift = true
-	v.s.Dispatch(st.Tr().SetSelection(sel))
+	v.dispatchPointerSelection(st, sel)
 	// Re-sync range in case a plugin adjusted the selection.
 	after := v.s.State().Selection
 	if !after.Empty() {

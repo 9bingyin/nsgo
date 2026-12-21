@@ -58,5 +58,5 @@ func (v *rv) secondaryPress(pt core.Point) {
 		v.s.Dispatch(st.Tr().SetSelection(NodeSelectionAt(st.Doc, l.pos)))
 		return
 	}
-	v.s.Dispatch(st.Tr().SetSelection(NewTextSelection(st.Doc.Resolve(pos), nil)))
+	v.dispatchPointerSelection(st, NewTextSelection(st.Doc.Resolve(pos), nil))
 }

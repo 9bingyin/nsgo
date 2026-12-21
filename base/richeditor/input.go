@@ -54,7 +54,11 @@ func (v *rv) sinkView() core.Node {
 		OnCaretDrag:       v.caretDragged,
 		OnCompositionChange: func(c core.Composition) {
 			if c.Composing {
+				v.droppedComp = ""
 				v.setComposing(c.Text)
+				return
+			}
+			if v.composing.GetUntracked() == "" {
 				return
 			}
 			v.setComposing("")
@@ -127,7 +131,55 @@ func (v *rv) setComposing(text string) {
 	}
 }
 
+func (v *rv) endCompositionForApp() {
+	composed := v.composing.GetUntracked()
+	if composed == "" {
+		return
+	}
+	v.droppedComp = composed
+	v.composing.Set("")
+	// Record what the platform currently holds so syncSink replaces it with
+	// the new document's window even if v.typed already matched the new text.
+	v.typed = v.sink.GetUntracked()
+	v.sinkRef.CommitComposition()
+}
+
+// sameCaretText reports whether the text around the caret in newDoc/newSel
+// preserves what oldDoc/oldSel had (so an external edit elsewhere leaves an
+// active composition alone, while clearing or replacing the text at the caret
+// ends it).
+func sameCaretText(oldDoc *Node, oldSel Selection, newDoc *Node, newSel Selection) bool {
+	around := func(doc *Node, sel Selection) (before, after string, ok bool) {
+		if doc == nil || sel == nil {
+			return "", "", false
+		}
+		r := doc.Resolve(sel.Head())
+		parent := r.Parent()
+		if !parent.InlineContent() {
+			return "", "", false
+		}
+		return parent.TextBetween(0, r.ParentOffset, "", "\ufffc"),
+			parent.TextBetween(r.ParentOffset, parent.Content.Size, "", "\ufffc"),
+			true
+	}
+	oldBefore, oldAfter, ok1 := around(oldDoc, oldSel)
+	newBefore, newAfter, ok2 := around(newDoc, newSel)
+	if !ok1 || !ok2 {
+		return false
+	}
+	if oldBefore == "" && oldAfter == "" {
+		return newBefore == "" && newAfter == ""
+	}
+	return strings.HasSuffix(newBefore, oldBefore) && strings.HasPrefix(newAfter, oldAfter)
+}
+
 func (v *rv) sinkChanged(text string) {
+	if dropped := v.droppedComp; dropped != "" {
+		v.droppedComp = ""
+		if stripped, ok := strings.CutSuffix(text, dropped); ok {
+			text = stripped
+		}
+	}
 	v.sink.Set(text)
 	if v.composing.GetUntracked() == "" {
 		v.flushSink(false)
@@ -573,22 +625,71 @@ func (v *rv) deleteToLineStart() {
 	v.s.Run(DeleteSelection)
 }
 
+// nonTextHead resolves a non-text selection (AllSelection, block NodeSelection,
+// CellSelection, GapCursor) to the text position it moves from toward dir.
+// AllSelection's edges lie outside the text so it searches inward; other
+// selections search outward from their travel edge. Extending keeps Head.
+func nonTextHead(doc *Node, sel Selection, dir int, extend bool) (int, bool) {
+	var edge, bias int
+	switch {
+	case extend:
+		edge, bias = sel.Head(), -dir
+	case isAllSelection(sel):
+		if dir < 0 {
+			edge, bias = sel.From(), 1
+		} else {
+			edge, bias = sel.To(), -1
+		}
+	case dir < 0:
+		edge, bias = sel.From(), -1
+	default:
+		edge, bias = sel.To(), 1
+	}
+	r := doc.Resolve(edge)
+	found := SelectionFindFrom(r, bias, true)
+	if found == nil {
+		found = SelectionFindFrom(r, -bias, true)
+	}
+	if found == nil {
+		return 0, false
+	}
+	return found.Head(), true
+}
+
+func isAllSelection(sel Selection) bool {
+	_, ok := sel.(*AllSelection)
+	return ok
+}
+
 // moveLine goes to the line above or below at the goal x.
 func (v *rv) moveLine(dir int, extend bool) {
 	st := v.s.State()
 	sel := st.Selection
+	_, isText := sel.(*TextSelection)
 	if !extend {
 		if _, cell := sel.(*CellSelection); cell || !sel.Empty() {
 			at := sel.From()
 			if dir > 0 {
 				at = sel.To()
 			}
+			if !isText {
+				if resolved, ok := nonTextHead(st.Doc, sel, dir, false); ok {
+					at = resolved
+				}
+			}
 			v.s.setHead(at, false, dir)
 			return
 		}
 	}
 	head := sel.Head()
-	r, ok := v.CoordsAtPos(head)
+	if !isText {
+		var ok bool
+		head, ok = nonTextHead(st.Doc, sel, dir, extend)
+		if !ok {
+			return
+		}
+	}
+	r, ok := v.coordsAtPos(head, isText && head == sel.Head() && v.lineUpstream)
 	if !ok {
 		return
 	}
@@ -605,43 +706,113 @@ func (v *rv) moveLine(dir int, extend bool) {
 	if extend {
 		from = sel.AnchorPos()
 	}
-	v.s.Dispatch(st.Tr().SetSelection(TextSelectionBetween(from, to, dir)).SetMeta(keepGoal, upstream).ScrollIntoView())
+	v.s.Dispatch(st.Tr().SetSelection(TextSelectionBetween(from, to, dir)).SetMeta(keepGoal, true).SetMeta(lineSide, upstream).ScrollIntoView())
 }
 
 func (v *rv) movePage(dir int, extend bool) {
-	r, ok := v.CoordsAtPos(v.s.State().Selection.Head())
+	st := v.s.State()
+	sel := st.Selection
+	_, isText := sel.(*TextSelection)
+	collapse := !extend && !sel.Empty()
+	if !extend {
+		if _, cell := sel.(*CellSelection); cell {
+			collapse = true
+		}
+	}
+	head := sel.Head()
+	switch {
+	case !isText:
+		var ok bool
+		head, ok = nonTextHead(st.Doc, sel, dir, extend)
+		if !ok {
+			return
+		}
+	case collapse:
+		if dir < 0 {
+			head = sel.From()
+		} else {
+			head = sel.To()
+		}
+	}
+	if collapse {
+		v.hasGoal = false
+	}
+	r, ok := v.coordsAtPos(head, !collapse && isText && head == sel.Head() && v.lineUpstream)
 	if !ok {
+		if collapse {
+			v.s.setHead(head, false, dir)
+		}
 		return
 	}
 	y := r.Y + float64(dir)*float64(v.viewport.GetUntracked().Height)
 	if pos, ok := v.PosAtCoords(r.X, y); ok {
 		v.s.setHead(pos, extend, dir)
+		return
+	}
+	if collapse {
+		v.s.setHead(head, false, dir)
 	}
 }
 
-// lineEndPos returns the visual line's start or end position for the current caret.
-func (v *rv) lineEndPos(dir int) (int, bool) {
-	head := v.s.State().Selection.Head()
+// lineEndPos returns the visual line's start or end position and upstream
+// affinity for the current selection.
+func (v *rv) lineEndPos(dir int, extend bool) (int, bool, bool) {
+	st := v.s.State()
+	sel := st.Selection
+	head := sel.Head()
+	_, isText := sel.(*TextSelection)
+	if !isText {
+		var ok bool
+		head, ok = nonTextHead(st.Doc, sel, dir, extend)
+		if !ok {
+			return 0, false, false
+		}
+	}
 	b := v.textblockAt(head)
 	if b == nil {
-		return 0, false
+		return 0, false, false
 	}
-	r, ok := v.CoordsAtPos(head)
+	r, ok := v.coordsAtPos(head, isText && head == sel.Head() && v.lineUpstream)
 	if !ok {
-		return 0, false
+		return 0, false, false
 	}
-	frame, _ := v.boxOf(b)
-	x := frame.X - 1
+	frame, ok := v.boxOf(b)
+	if !ok {
+		return 0, false, false
+	}
+	localX := core.Points(-1)
 	if dir > 0 {
-		x = frame.X + frame.Width + 1
+		localX = core.Points(frame.Width + 1)
 	}
-	return v.PosAtCoords(x, r.Y+r.Height/2)
+	localY := core.Points(r.Y + r.Height/2 - frame.Y)
+	t, upstream, ok := b.ref.TextCaretAt(core.Point{X: localX, Y: localY})
+	if !ok {
+		return b.pos + 1, false, true
+	}
+	return b.pos + 1 + b.docOf(t), upstream, true
+}
+
+func (v *rv) setHeadWithSide(pos int, extend bool, dir int, upstream bool) {
+	st := v.s.State()
+	doc := st.Doc
+	var sel Selection
+	if extend {
+		sel = TextSelectionBetween(st.Selection.AnchorPos(), doc.Resolve(pos), dir)
+	} else {
+		r := doc.Resolve(pos)
+		if !r.Parent().InlineContent() {
+			sel = SelectionNear(r, dir)
+		} else {
+			sel = NewTextSelection(r, nil)
+		}
+	}
+	v.s.Dispatch(st.Tr().SetSelection(sel).SetMeta(lineSide, upstream).ScrollIntoView())
 }
 
 // lineEnd goes to the visual line's start or end.
 func (v *rv) lineEnd(dir int, extend bool) {
-	if pos, ok := v.lineEndPos(dir); ok {
-		v.s.setHead(pos, extend, dir)
+	if pos, upstream, ok := v.lineEndPos(dir, extend); ok {
+		v.setHeadWithSide(pos, extend, dir, upstream)
 	}
 }
 
@@ -694,6 +865,20 @@ func (v *rv) onRange(pt core.Point, from, to int) bool {
 	return false
 }
 
+// dispatchPointerSelection sets sel from a pointer press or tap, keeping
+// StoredMarks when a collapsed caret lands at the caret's current position.
+func (v *rv) dispatchPointerSelection(st *State, sel Selection) {
+	tr := st.Tr().SetSelection(sel)
+	if st.StoredMarks != nil {
+		cur, curOK := st.Selection.(*TextSelection)
+		next, nextOK := sel.(*TextSelection)
+		if curOK && nextOK && cur.Cursor() != nil && next.Cursor() != nil && cur.Head() == next.Head() {
+			tr.SetStoredMarks(st.StoredMarks)
+		}
+	}
+	v.s.Dispatch(tr)
+}
+
 func (v *rv) pressDown(pt core.Point, clicks int, mods core.Modifiers) {
 	// Focus is applied after layout. Queue it during the press, while
 	// the click still lets a confined editor take focus.
@@ -742,7 +927,7 @@ func (v *rv) pressDown(pt core.Point, clicks int, mods core.Modifiers) {
 	default:
 		sel = NewTextSelection(r, nil)
 	}
-	v.s.Dispatch(st.Tr().SetSelection(sel))
+	v.dispatchPointerSelection(st, sel)
 }
 
 func (v *rv) extendTo(pt core.Point) {

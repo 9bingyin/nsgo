@@ -24,6 +24,9 @@ func ParseMarkdown(s *Schema, source string) (*Node, error) {
 	root := markdownParser.Parser().Parse(text.NewReader(src))
 	m := &mdReader{s: s, src: src}
 	nodes := m.blocks(root)
+	if m.err != nil {
+		return nil, m.err
+	}
 	if len(nodes) == 0 {
 		return s.TopNode.CreateAndFill(nil, nil, nil), nil
 	}
@@ -37,6 +40,7 @@ func ParseMarkdown(s *Schema, source string) (*Node, error) {
 type mdReader struct {
 	s   *Schema
 	src []byte
+	err error
 }
 
 func (m *mdReader) block(name string, attrs Attrs, kids ...*Node) *Node {
@@ -45,6 +49,25 @@ func (m *mdReader) block(name string, attrs Attrs, kids ...*Node) *Node {
 		return nil
 	}
 	return t.Create(attrs, FragmentFrom(kids...), nil)
+}
+
+func (m *mdReader) filledBlock(name string, attrs Attrs, kids ...*Node) *Node {
+	t := m.s.Nodes[name]
+	if t == nil {
+		return nil
+	}
+	frag := FragmentFrom(kids...)
+	if t.ValidContent(frag) {
+		return t.Create(attrs, frag, nil)
+	}
+	node := t.CreateAndFill(attrs, frag, nil)
+	if node == nil {
+		if m.err == nil {
+			m.err = fmt.Errorf("richeditor: invalid content for node %s", name)
+		}
+		return nil
+	}
+	return node
 }
 
 func (m *mdReader) paragraph(kids []*Node) *Node { return m.block("paragraph", nil, kids...) }
@@ -181,13 +204,14 @@ func (m *mdReader) list(l *ast.List) []*Node {
 			task = isTask
 		}
 		kids := m.blocks(c)
-		if len(kids) == 0 || kids[0].Type.Name != "paragraph" {
-			kids = append([]*Node{m.paragraph(nil)}, kids...)
-		}
+		var item *Node
 		if isTask {
-			run = append(run, m.block("taskItem", Attrs{"checked": checked}, kids...))
+			item = m.filledBlock("taskItem", Attrs{"checked": checked}, kids...)
 		} else {
-			run = append(run, m.block("listItem", nil, kids...))
+			item = m.filledBlock("listItem", nil, kids...)
+		}
+		if item != nil {
+			run = append(run, item)
 		}
 	}
 	flush()
@@ -552,6 +576,11 @@ func inlineMarkdown(n *Node) string {
 		closeTo(keep)
 		for _, m := range want[keep:] {
 			if m.Type.Name == "link" {
+				if s := b.String(); strings.HasSuffix(s, "!") {
+					b.Reset()
+					b.WriteString(s[:len(s)-1])
+					b.WriteString(`\!`)
+				}
 				b.WriteString("[")
 			} else {
 				b.WriteString(markFences[m.Type.Name][0])

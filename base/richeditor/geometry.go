@@ -37,6 +37,10 @@ func (v *rv) textblockAt(pos int) *block {
 
 // CoordsAtPos implements Geometry.
 func (v *rv) CoordsAtPos(pos int) (Rect2, bool) {
+	return v.coordsAtPos(pos, v.lineUpstream && pos == v.s.State().Selection.Head())
+}
+
+func (v *rv) coordsAtPos(pos int, upstream bool) (Rect2, bool) {
 	b := v.textblockAt(pos)
 	if b == nil {
 		if GapCursorValid(v.s.State().Doc.Resolve(pos)) {
@@ -68,7 +72,6 @@ func (v *rv) CoordsAtPos(pos int) (Rect2, bool) {
 			}
 		}
 	}
-	upstream := v.lineUpstream && pos == v.s.State().Selection.Head()
 	box, ok := b.ref.TextCaretBox(text, upstream)
 	if !ok {
 		return Rect2{frame.X, frame.Y, 0, frame.Height}, true

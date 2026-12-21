@@ -160,16 +160,20 @@ func SliceToText(s *Slice) string {
 // SliceFromText is pasted text as a slice: lines of the default block, a
 // paragraph per run, in code as the text it is.
 func SliceFromText(s *Schema, text string, r *ResolvedPos) *Slice {
+	var marks []*Mark
+	if r != nil {
+		marks = r.MarksHere()
+	}
+	return sliceFromTextWithMarks(s, text, r, marks)
+}
+
+func sliceFromTextWithMarks(s *Schema, text string, r *ResolvedPos, marks []*Mark) *Slice {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	if r != nil && r.Parent().Type.Spec.Code {
 		if text == "" {
 			return EmptySlice
 		}
 		return NewSlice(FragmentFrom(s.Text(text)), 0, 0)
-	}
-	marks := []*Mark(nil)
-	if r != nil {
-		marks = r.MarksHere()
 	}
 	block := s.DefaultBlock()
 	var nodes []*Node

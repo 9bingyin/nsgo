@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -310,6 +311,10 @@ type rv struct {
 	focused         *core.Signal[bool]
 	composing, sink *core.Signal[string]
 	typed           string
+	// droppedComp holds the text of a composition ended by an external app
+	// change until the next sink edit or composition start, so a late platform
+	// commit on reset is not typed into the replaced content.
+	droppedComp string
 	// The sink holds, while held, sinkText: the text of a local window around
 	// the active textblock (centered at sinkCenter in sinkDoc), a line each,
 	// which sinkBlocks place. It selects sinkSel there, so input methods see
@@ -903,8 +908,13 @@ func (v *rv) sync(st *State) {
 func (v *rv) changed(st *State, trs []*Transaction) {
 	if v.flushing {
 		v.dirty = true
-	} else if st.Doc != v.lastDoc || !st.Selection.Eq(v.lastSel) {
-		v.syncSink()
+	} else {
+		if st.Doc != v.lastDoc && v.composing.GetUntracked() != "" && !sameCaretText(v.lastDoc, v.lastSel, st.Doc, st.Selection) {
+			v.endCompositionForApp()
+		}
+		if st.Doc != v.lastDoc || !st.Selection.Eq(v.lastSel) {
+			v.syncSink()
+		}
 	}
 	scrolled := false
 	v.cx.Batch(func() {
@@ -915,8 +925,9 @@ func (v *rv) changed(st *State, trs []*Transaction) {
 				scrolled = true
 			}
 			if tr.DocChanged() || tr.SelectionSet() {
-				upstream, vertical := tr.Meta(keepGoal).(bool)
+				_, vertical := tr.Meta(keepGoal).(bool)
 				v.hasGoal = v.hasGoal && vertical
+				upstream, _ := tr.Meta(lineSide).(bool)
 				v.lineUpstream = upstream
 			}
 		}
@@ -934,7 +945,10 @@ func (v *rv) changed(st *State, trs []*Transaction) {
 	v.lastSel, v.lastDoc = st.Selection, st.Doc
 }
 
-const keepGoal metaKey = "keepGoal"
+const (
+	keepGoal metaKey = "keepGoal"
+	lineSide metaKey = "lineSide"
+)
 
 // buildText makes a textblock's pieces and runs: its children split at the
 // decorations, the composition at the caret.
@@ -1195,10 +1209,28 @@ func (v *rv) spans(b *block) []core.Span {
 		}
 		out[i] = core.Span{Content: p.text, Style: st, Class: class}
 	}
-	if last := out[len(out)-1]; last.Attachment == nil && strings.HasSuffix(last.Content, "\n") {
-		out = append(out, core.Span{Content: "\u200b"})
+	for _, p := range slices.Backward(b.pieces) {
+		if p.widget != nil {
+			continue
+		}
+		if !p.attach && endsWithMandatoryBreak(p.text) {
+			out = append(out, core.Span{Content: "\u200b"})
+		}
+		break
 	}
 	return out
+}
+
+func endsWithMandatoryBreak(s string) bool {
+	r, size := utf8.DecodeLastRuneInString(s)
+	if size == 0 {
+		return false
+	}
+	switch r {
+	case '\n', '\r', '\v', '\f', 0x85, 0x2028, 0x2029:
+		return true
+	}
+	return false
 }
 
 // inlineView is an inline node's own view in a textblock's line. It compares

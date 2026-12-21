@@ -274,8 +274,10 @@ func (v *rv) killToLineEnd() {
 		return
 	}
 	head := sel.Head()
-	if pos, ok := v.lineEndPos(1); ok && pos > head {
-		v.killRange(head, pos, false)
+	if pos, _, ok := v.lineEndPos(1, false); ok {
+		if pos > head {
+			v.killRange(head, pos, false)
+		}
 		return
 	}
 	v.killToParagraphEnd()
@@ -289,8 +291,10 @@ func (v *rv) killToLineStart() {
 		return
 	}
 	head := sel.Head()
-	if pos, ok := v.lineEndPos(-1); ok && pos < head {
-		v.killRange(pos, head, true)
+	if pos, _, ok := v.lineEndPos(-1, false); ok {
+		if pos < head {
+			v.killRange(pos, head, true)
+		}
 		return
 	}
 	v.killToParagraphStart()

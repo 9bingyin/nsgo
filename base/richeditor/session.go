@@ -377,7 +377,7 @@ func (v *Session) Paste(text, html string) {
 		}
 	}
 	if slice == nil {
-		slice = pastedText(st.Schema, text, r)
+		slice = pastedText(st, text, r)
 	}
 	for _, p := range st.Plugins {
 		if p.TransformPasted != nil {
@@ -396,14 +396,19 @@ func (v *Session) Paste(text, html string) {
 }
 
 // pastedText reads text as Markdown when it has block or mark syntax, as the
-// markdown plugin does, keeping plain text as lines.
-func pastedText(s *Schema, text string, r *ResolvedPos) *Slice {
+// markdown plugin does, keeping plain text as lines. Plain text takes the
+// stored marks when set (including an empty set), else the marks at r.
+func pastedText(st *State, text string, r *ResolvedPos) *Slice {
 	if !r.Parent().Type.Spec.Code && looksLikeMarkdown(text) {
-		if doc, err := ParseMarkdown(s, text); err == nil {
+		if doc, err := ParseMarkdown(st.Schema, text); err == nil {
 			return MaxOpen(doc.Content, false)
 		}
 	}
-	return SliceFromText(s, text, r)
+	marks := st.StoredMarks
+	if marks == nil && r != nil {
+		marks = r.MarksHere()
+	}
+	return sliceFromTextWithMarks(st.Schema, text, r, marks)
 }
 
 var markdownHint = regexp.MustCompile("(?m)^(#{1,6} |> |[-*+] |\\d+\\. | {0,3}(```|~~~)|\\|.*\\|\\s*$)|\\*\\*[^*]+\\*\\*|`[^`]+`|\\[[^\\]]+\\]\\([^)]+\\)")
