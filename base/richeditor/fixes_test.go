@@ -366,7 +366,7 @@ func TestAppChangeEndsActiveComposition(t *testing.T) {
 		name       string
 		initial    string
 		replace    string
-		lateCommit bool // true: Linux/Windows IME commits after reset; false: macOS/iOS/Android text already in sink
+		lateCommit bool // The edit reaches the field during reset instead of before it.
 	}{
 		{"clear_inline_sink", "hello", "", false},
 		{"clear_late_commit", "hello", "", true},
@@ -402,6 +402,10 @@ func TestAppChangeEndsActiveComposition(t *testing.T) {
 					return
 				}
 				s.SetContent(nextDoc)
+				if tc.lateCommit {
+					// A platform reports the pending edit before its composition ends. Settle delivers that end through CommitComposition.
+					ref.v.sinkChanged(tc.replace + "ni")
+				}
 			})
 			app.Settle()
 
@@ -412,15 +416,6 @@ func TestAppChangeEndsActiveComposition(t *testing.T) {
 				t.Fatalf("native field still composing after CommitComposition: %q", got)
 			}
 
-			// Simulate a late platform commit reporting the ended composition's text.
-			if tc.lateCommit {
-				app.Report(nsgotest.Event{Kind: nsgotest.EventChangeText, ID: app.Find(field).ID, Text: tc.replace + "ni", Count: 1})
-				app.Report(nsgotest.Event{Kind: nsgotest.EventCompositionChange, ID: app.Find(field).ID, Finished: true})
-				app.Settle()
-			} else {
-				app.Report(nsgotest.Event{Kind: nsgotest.EventCompositionChange, ID: app.Find(field).ID, Finished: true})
-				app.Settle()
-			}
 			if got := s.Text(); got != tc.replace {
 				t.Fatalf("late composition leaked into document: got %q, want %q", got, tc.replace)
 			}
@@ -433,6 +428,29 @@ func TestAppChangeEndsActiveComposition(t *testing.T) {
 				t.Fatalf("typing after ended composition gave %q, want %q", got, tc.replace+"X")
 			}
 		})
+	}
+}
+
+func TestTypingSameTextAfterCompositionReset(t *testing.T) {
+	s := testFullSession(t, "draft\n")
+	app := nsgotest.Start(t, func(*core.Scope) core.Node {
+		return View{Editor: s, AutoFocus: true, Style: core.Style{Width: core.Pt(400), Height: core.Pt(300)}}
+	})
+	empty, err := ParseMarkdown(s.State().Schema, "\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const field = "role:textbox"
+	app.Compose(field, "x")
+	app.Post(func() { s.SetContent(empty) })
+	app.Settle()
+	if got := app.Find(field).Composing; got != "" {
+		t.Fatalf("still composing %q after reset", got)
+	}
+	app.Type(field, "x")
+	if got := s.Text(); got != "x" {
+		t.Fatalf("typing after reset gave %q, want x", got)
 	}
 }
 

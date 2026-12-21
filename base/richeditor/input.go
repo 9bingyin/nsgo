@@ -53,8 +53,8 @@ func (v *rv) sinkView() core.Node {
 		OnSelectionChange: v.sinkMoved,
 		OnCaretDrag:       v.caretDragged,
 		OnCompositionChange: func(c core.Composition) {
+			v.resettingComposition = false
 			if c.Composing {
-				v.droppedComp = ""
 				v.setComposing(c.Text)
 				return
 			}
@@ -132,14 +132,12 @@ func (v *rv) setComposing(text string) {
 }
 
 func (v *rv) endCompositionForApp() {
-	composed := v.composing.GetUntracked()
-	if composed == "" {
+	if v.composing.GetUntracked() == "" {
 		return
 	}
-	v.droppedComp = composed
+	v.resettingComposition = true
 	v.composing.Set("")
-	// Record what the platform currently holds so syncSink replaces it with
-	// the new document's window even if v.typed already matched the new text.
+	// Record what the platform currently holds so syncSink replaces it with the new document's window even if v.typed already matched the new text.
 	v.typed = v.sink.GetUntracked()
 	v.sinkRef.CommitComposition()
 }
@@ -174,11 +172,8 @@ func sameCaretText(oldDoc *Node, oldSel Selection, newDoc *Node, newSel Selectio
 }
 
 func (v *rv) sinkChanged(text string) {
-	if dropped := v.droppedComp; dropped != "" {
-		v.droppedComp = ""
-		if stripped, ok := strings.CutSuffix(text, dropped); ok {
-			text = stripped
-		}
+	if v.resettingComposition {
+		return
 	}
 	v.sink.Set(text)
 	if v.composing.GetUntracked() == "" {

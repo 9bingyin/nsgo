@@ -311,10 +311,8 @@ type rv struct {
 	focused         *core.Signal[bool]
 	composing, sink *core.Signal[string]
 	typed           string
-	// droppedComp holds the text of a composition ended by an external app
-	// change until the next sink edit or composition start, so a late platform
-	// commit on reset is not typed into the replaced content.
-	droppedComp string
+	// Ignore a pending platform commit only until the composition ends. The next ordinary edit may contain exactly the same text.
+	resettingComposition bool
 	// The sink holds, while held, sinkText: the text of a local window around
 	// the active textblock (centered at sinkCenter in sinkDoc), a line each,
 	// which sinkBlocks place. It selects sinkSel there, so input methods see
