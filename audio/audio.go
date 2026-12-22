@@ -131,6 +131,9 @@ func SetSoundLimits(cx *core.Scope, limits SoundLimits) error { return cx.SetSou
 // SetMonoOutput mixes the engine's audio output down to mono when on is true, summing left and right channels equally to both outputs and ignoring voice pan across sounds, players and audio.Output.
 func SetMonoOutput(cx *core.Scope, on bool) { cx.SetAudioMonoOutput(on) }
 
+// MonoOutput reports whether SetMonoOutput has turned the engine's audio output to mono.
+func MonoOutput(cx *core.Scope) bool { return cx.AudioMonoOutput() }
+
 // LoadSound has the platform read and decode src into memory once, and calls done with the sound or why not, an Error. A source this engine already holds, the same URI or bytes of the same digest, shares the decoded sound, which goes with the last Sound over it. The sound belongs to cx itself rather than the running owner, so loading with the app's scope from a handler keeps it until cx goes or Close is called.
 func LoadSound(cx *core.Scope, src Source, done func(*Sound, error)) { cx.LoadSound(src, done) }
 

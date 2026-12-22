@@ -326,6 +326,15 @@ func (cx *Scope) SetAudioMonoOutput(on bool) {
 	}
 }
 
+// AudioMonoOutput implements audio.MonoOutput: it reports whether the engine's audio output is mono.
+func (cx *Scope) AudioMonoOutput() bool {
+	if cx == nil || cx.rt == nil || cx.denied(serviceAudio, "") {
+		return false
+	}
+	st := cx.rt.audioState()
+	return st != nil && st.mono.Load()
+}
+
 func (st *audioState) syncMono(t *Tree) {
 	if t == nil || t.root.Disposed() {
 		return

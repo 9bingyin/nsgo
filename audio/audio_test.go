@@ -653,6 +653,45 @@ func TestSoundPlaybackPauseResumeEvictionAndMono(t *testing.T) {
 	}
 }
 
+func TestMonoOutputReadsTheSetMonoOutputSetting(t *testing.T) {
+	var appScope *core.Scope
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		appScope = cx
+		return core.View{}
+	}, playsAudio)
+	var nilScope *core.Scope
+	if audio.MonoOutput(nilScope) || nilScope.AudioMonoOutput() || audio.MonoOutput(appScope) || appScope.AudioMonoOutput() {
+		t.Fatal("mono output defaults on")
+	}
+	audio.SetMonoOutput(appScope, true)
+	app.Settle()
+	if !audio.MonoOutput(appScope) || !appScope.AudioMonoOutput() {
+		t.Fatal("MonoOutput is false after SetMonoOutput(true)")
+	}
+	audio.SetMonoOutput(appScope, false)
+	app.Settle()
+	if audio.MonoOutput(appScope) || appScope.AudioMonoOutput() {
+		t.Fatal("MonoOutput is true after SetMonoOutput(false)")
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 100 {
+			audio.MonoOutput(appScope)
+		}
+	}()
+	for i := range 100 {
+		audio.SetMonoOutput(appScope, i%2 == 0)
+	}
+	<-done
+	audio.SetMonoOutput(appScope, false)
+	app.Settle()
+	if audio.MonoOutput(appScope) {
+		t.Fatal("MonoOutput is true after the final SetMonoOutput(false)")
+	}
+}
+
 func TestAudioInterruptionsRoutesOtherAudioAndAllowed(t *testing.T) {
 	var (
 		player        *audio.Player
