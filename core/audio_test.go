@@ -296,6 +296,9 @@ func TestAudioMonoOutputReportsMonoSetting(t *testing.T) {
 	if cx.AudioMonoOutput() {
 		t.Fatal("mono output defaults on")
 	}
+	if cx.rt.audio != nil {
+		t.Fatal("AudioMonoOutput initialized audioState")
+	}
 	cx.SetAudioMonoOutput(true)
 	if !cx.AudioMonoOutput() {
 		t.Fatal("mono output is off after SetAudioMonoOutput(true)")

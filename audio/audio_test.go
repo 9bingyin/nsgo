@@ -674,20 +674,26 @@ func TestMonoOutputReadsTheSetMonoOutputSetting(t *testing.T) {
 		t.Fatal("MonoOutput is true after SetMonoOutput(false)")
 	}
 
+	// Concurrent reads and writes on a fresh scope must not race on lazy audioState init.
+	var freshScope *core.Scope
+	fresh := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		freshScope = cx
+		return core.View{}
+	}, playsAudio)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		for range 100 {
-			audio.MonoOutput(appScope)
+			audio.MonoOutput(freshScope)
 		}
 	}()
 	for i := range 100 {
-		audio.SetMonoOutput(appScope, i%2 == 0)
+		audio.SetMonoOutput(freshScope, i%2 == 0)
 	}
 	<-done
-	audio.SetMonoOutput(appScope, false)
-	app.Settle()
-	if audio.MonoOutput(appScope) {
+	audio.SetMonoOutput(freshScope, false)
+	fresh.Settle()
+	if audio.MonoOutput(freshScope) {
 		t.Fatal("MonoOutput is true after the final SetMonoOutput(false)")
 	}
 }
