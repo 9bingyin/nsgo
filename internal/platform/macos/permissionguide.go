@@ -88,6 +88,8 @@ type permissionGuide struct {
 	dragBegan  bool
 	// copySeq counts copy results so a timer resets only the latest one's title.
 	copySeq int
+	// copyMaxW is the widest width across the copy button's titles so switching titles never flips between beside and stacked layout.
+	copyMaxW float64
 }
 
 // guideViews are the panel's views, which its content view keeps.
@@ -659,7 +661,13 @@ func (g *permissionGuide) buildPicker(msgs locales.Messages, effect objc.ID) {
 	copyButton := objc.ID(apple.Class("NSButton")).Send(sel("buttonWithTitle:target:action:"),
 		apple.NSString(msgs.GuidePickerCopy()), target, sel("copyPath:"))
 	copyButton.Send(sel("setControlSize:"), uint(nsControlSizeSmall))
-	copyButton.Send(sel("sizeToFit"))
+	var maxW float64
+	for _, title := range []string{msgs.GuidePickerCopied(), msgs.GuidePickerFailed(), msgs.GuidePickerCopy()} {
+		copyButton.Send(sel("setTitle:"), apple.NSString(title))
+		copyButton.Send(sel("sizeToFit"))
+		maxW = max(maxW, math.Ceil(objc.Send[apple.CGRect](copyButton, sel("frame")).Size.Width))
+	}
+	g.copyMaxW = maxW
 	effect.Send(sel("addSubview:"), copyButton)
 	v.copyButton = copyButton
 
@@ -720,7 +728,7 @@ func (g *permissionGuide) layout(w float64) float64 {
 		natural := objc.Send[apple.CGSize](v.pasteHint, sel("fittingSize"))
 		hintW, hintH := math.Ceil(natural.Width), math.Ceil(natural.Height)
 		var hintX, buttonY, hintY, h float64
-		if pickerHintBeside(buttonW, hintW, textW) {
+		if pickerHintBeside(max(buttonW, g.copyMaxW), hintW, textW) {
 			rowH := max(buttonH, hintH)
 			h = guidePadding + g.labelH + 8 + rowH + guidePadding
 			labelY := h - guidePadding - g.labelH
