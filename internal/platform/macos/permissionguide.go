@@ -51,6 +51,8 @@ const (
 	guideIconSize     = 32
 	guideCloseSize    = 18
 	guideDragIconSize = 56
+	// guidePickerGap is the space between a picker guide's copy button and the hint beside it, in points.
+	guidePickerGap = 8
 
 	// guideTick is how often the guide follows System Settings, and guideStatusTicks how many ticks pass between looks at the status, about 250 ms.
 	guideTick        = time.Second / 30
@@ -714,16 +716,33 @@ func (g *permissionGuide) layout(w float64) float64 {
 		v.copyButton.Send(sel("sizeToFit"))
 		button := objc.Send[apple.CGRect](v.copyButton, sel("frame")).Size
 		buttonW, buttonH := math.Ceil(button.Width), math.Ceil(button.Height)
-		v.pasteHint.Send(sel("setPreferredMaxLayoutWidth:"), textW)
-		hintH := math.Ceil(objc.Send[apple.CGSize](v.pasteHint, sel("fittingSize")).Height)
-		h := guidePadding + g.labelH + 8 + buttonH + 4 + hintH + guidePadding
-		labelY := h - guidePadding - g.labelH
-		buttonY := labelY - 8 - buttonH
+		v.pasteHint.Send(sel("setPreferredMaxLayoutWidth:"), 10000)
+		natural := objc.Send[apple.CGSize](v.pasteHint, sel("fittingSize"))
+		hintW, hintH := math.Ceil(natural.Width), math.Ceil(natural.Height)
+		var hintX, buttonY, hintY, h float64
+		if pickerHintBeside(buttonW, hintW, textW) {
+			rowH := max(buttonH, hintH)
+			h = guidePadding + g.labelH + 8 + rowH + guidePadding
+			labelY := h - guidePadding - g.labelH
+			rowY := labelY - 8 - rowH
+			buttonY = rowY + (rowH-buttonH)/2
+			hintX = guidePadding + buttonW + guidePickerGap
+			hintY = rowY + (rowH-hintH)/2
+		} else {
+			v.pasteHint.Send(sel("setPreferredMaxLayoutWidth:"), textW)
+			hintH = math.Ceil(objc.Send[apple.CGSize](v.pasteHint, sel("fittingSize")).Height)
+			hintW = textW
+			h = guidePadding + g.labelH + 8 + buttonH + 4 + hintH + guidePadding
+			labelY := h - guidePadding - g.labelH
+			buttonY = labelY - 8 - buttonH
+			hintX = guidePadding
+			hintY = buttonY - 4 - hintH
+		}
 		set(v.border, guideRect{0, 0, w, h})
-		set(v.label, guideRect{guidePadding, labelY, textW, g.labelH})
+		set(v.label, guideRect{guidePadding, h - guidePadding - g.labelH, textW, g.labelH})
 		set(v.close, guideRect{w - guidePadding - guideCloseSize, h - guidePadding - guideCloseSize + 2, guideCloseSize, guideCloseSize})
 		set(v.copyButton, guideRect{guidePadding, buttonY, buttonW, buttonH})
-		set(v.pasteHint, guideRect{guidePadding, buttonY - 4 - hintH, textW, hintH})
+		set(v.pasteHint, guideRect{hintX, hintY, hintW, hintH})
 		return h
 	}
 	h := guidePadding + g.labelH + 8 + guideCardHeight + guidePadding
@@ -784,13 +803,16 @@ func (g *permissionGuide) copyAppPath() {
 	})
 }
 
-// setCopyTitle sets the copy button's title and fits it to the text. Main thread.
+// setCopyTitle sets the copy button's title, fits it to the text and lays the row out again so the hint keeps its gap. Main thread.
 func (g *permissionGuide) setCopyTitle(title string) {
 	if g.views.copyButton == 0 {
 		return
 	}
 	g.views.copyButton.Send(sel("setTitle:"), apple.NSString(title))
 	g.views.copyButton.Send(sel("sizeToFit"))
+	if g.panel != 0 {
+		g.layout(objc.Send[apple.CGRect](g.panel, sel("frame")).Size.Width)
+	}
 }
 
 // The pasteboard types System Settings takes an app dragged from Finder in.

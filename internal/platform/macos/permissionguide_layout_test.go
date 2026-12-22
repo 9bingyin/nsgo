@@ -172,6 +172,22 @@ func TestPickerGuideMessages(t *testing.T) {
 	}
 }
 
+// TestPickerHintBeside checks the hint sits beside the copy button when the row fits and would stack only when it does not.
+func TestPickerHintBeside(t *testing.T) {
+	if !pickerHintBeside(90, 180, 412) {
+		t.Error("a 180 pt hint beside a 90 pt button should fit a 412 pt column")
+	}
+	if pickerHintBeside(90, 330, 412) {
+		t.Error("a 330 pt hint beside a 90 pt button should not fit a 412 pt column")
+	}
+	if !pickerHintBeside(90, 314, 412) {
+		t.Error("a hint exactly filling the row should sit beside the button")
+	}
+	if pickerHintBeside(90, 315, 412) {
+		t.Error("a hint past the row should stack")
+	}
+}
+
 func TestSplitRuns(t *testing.T) {
 	app, permission := runMarker{guideAppMarker, "Notes"}, runMarker{guidePermissionMarker, "Accessibility"}
 	got := splitRuns("Drag "+guideAppMarker+" to the list above to allow "+guidePermissionMarker+".", app, permission)
