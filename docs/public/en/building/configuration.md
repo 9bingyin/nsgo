@@ -142,7 +142,7 @@ icon:
     background: "#1F1F1F"                 # a color or a square PNG
     monochrome: assets/IconMonochrome.png  # optional: the shape Android 13's themed icons tint
 dev:
-  target: native        # native, web, ios, ios_simulator, tvos, tvos_simulator, watchos, watchos_simulator, android, harmonyos, miniprogram_<platform> or minigame_<platform>
+  target: native        # native, tui, web, ios, ios_simulator, tvos, tvos_simulator, watchos, watchos_simulator, android, miniprogram_<platform> or minigame_<platform>
   hot_reload: true      # false builds once, watching no files
   # services: [{name: db, run: docker compose up db, ready: 127.0.0.1:5432}]  # processes dev runs beside the app (debugging.md#services)
   # env: { SERVER_URL: http://localhost:8080 }  # what the app gets in its environment under dev, built into phone and web dev builds (debugging.md#services)

@@ -13,7 +13,23 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	buildtargets "github.com/nsgo-dev/nsgo/targets"
 )
+
+func TestUnknownDevTargetListsAcceptedNames(t *testing.T) {
+	p := &project{Name: "App"}
+	p.Dev.Target = "amiga"
+	_, err := sessionFor(p, devOptions{})
+	if err == nil || !strings.Contains(err.Error(), "unknown dev target") {
+		t.Fatalf("sessionFor error = %v, want an unknown dev target error", err)
+	}
+	for _, name := range buildtargets.DevNames() {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error %q does not name %s", err, name)
+		}
+	}
+}
 
 func TestDevDebugOptions(t *testing.T) {
 	fs := flag.NewFlagSet("dev", flag.ContinueOnError)

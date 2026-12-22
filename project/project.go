@@ -1188,6 +1188,9 @@ func (c *Config) Validate() error {
 	if c.Dev.Target == "" {
 		c.Dev.Target = "native"
 	}
+	if dev := targets.DevNames(); !slices.Contains(dev, c.Dev.Target) {
+		return fmt.Errorf("nsgo.yaml: dev.target is %q; use %s", c.Dev.Target, strings.Join(dev, ", "))
+	}
 	if c.Build.Output == "" {
 		c.Build.Output = "dist"
 	}
