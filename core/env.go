@@ -93,16 +93,20 @@ type Env struct {
 	version        *Signal[OSVersion]
 	displayServer  *Signal[string]
 	idiom          *Signal[Idiom]
-	pointer        *Signal[Pointer]
-	lifecycle      *Signal[Lifecycle]
-	systemWakes    *Signal[int]
-	thermal        *Signal[ThermalState]
-	lowPower       *Signal[LowPowerMode]
-	battery        *Signal[Battery]
-	appClip        *Signal[bool]
-	openedURL      *Signal[string]
-	installChannel *Signal[string]
-	appearance     *Signal[Appearance]
+	// reported is the pointer the platform reports, and pointer what Pointer answers: coarse while the app makes the mouse a touch (mouseAsTouch, which every window shares) where canMouseAsTouch says the platform can.
+	reported        *Signal[Pointer]
+	pointer         *Memo[Pointer]
+	mouseAsTouch    *Signal[bool]
+	canMouseAsTouch *Signal[bool]
+	lifecycle       *Signal[Lifecycle]
+	systemWakes     *Signal[int]
+	thermal         *Signal[ThermalState]
+	lowPower        *Signal[LowPowerMode]
+	battery         *Signal[Battery]
+	appClip         *Signal[bool]
+	openedURL       *Signal[string]
+	installChannel  *Signal[string]
+	appearance      *Signal[Appearance]
 	// accent is the system's accent color, 0 where the platform reports none.
 	accent *Signal[Color]
 	// dynamic is the system's dynamic colors, nil where it has none.
@@ -249,7 +253,9 @@ func newEnv(cx *Scope, app *Env) *Env {
 		version:                   NewSignal(cx, OSVersion{}),
 		displayServer:             NewSignal(cx, ""),
 		idiom:                     NewSignal(cx, IdiomPhone),
-		pointer:                   NewSignal(cx, PointerCoarse),
+		reported:                  NewSignal(cx, PointerCoarse),
+		mouseAsTouch:              f(),
+		canMouseAsTouch:           f(),
 		lifecycle:                 NewSignal(cx, LifecycleActive),
 		thermal:                   NewSignal(cx, ThermalUnknown),
 		lowPower:                  NewSignal(cx, LowPowerUnknown),
@@ -282,6 +288,7 @@ func newEnv(cx *Scope, app *Env) *Env {
 	if app != nil {
 		e.forced, e.appearance, e.tokens = app.forced, app.appearance, app.tokens
 		e.forcedFontScale = app.forcedFontScale
+		e.mouseAsTouch = app.mouseAsTouch
 		e.network = app.network
 		e.systemWakes = app.systemWakes
 	} else {
@@ -289,6 +296,13 @@ func newEnv(cx *Scope, app *Env) *Env {
 		e.forcedFontScale = NewSignal(cx, float32(0))
 		e.systemWakes = NewSignal(cx, 0)
 	}
+	e.pointer = NewMemo(cx, func() Pointer {
+		p := e.reported.Get()
+		if p == PointerFine && e.mouseAsTouch.Get() && e.canMouseAsTouch.Get() {
+			return PointerCoarse
+		}
+		return p
+	})
 	e.shown = NewMemoFunc(cx, func() Geometry {
 		g := e.geometry.Get().Clone()
 		safe, size := e.safe.Get(), e.window.Get()
@@ -444,7 +458,8 @@ func (e *Env) set(v Environment) {
 	e.appleKeys.Set(!v.Simulated && (v.OS == OSMacOS || v.OS == OSIOS) || v.AppleKeyboard)
 	e.hardwareKeyboard.Set(hasHardwareKeyboard(v))
 	e.idiom.Set(v.Idiom)
-	e.pointer.Set(pointerOf(v))
+	e.reported.Set(pointerOf(v))
+	e.canMouseAsTouch.Set(v.CanUseMouseAsTouch)
 	e.lifecycle.Set(v.Lifecycle)
 	e.thermal.Set(v.ThermalState)
 	e.lowPower.Set(v.LowPowerMode)
@@ -1243,7 +1258,8 @@ func (e *Env) Idiom() Idiom { return e.idiom.Get() }
 // pointer media feature (PointerFine, PointerCoarse or PointerNone): what the
 // platform reports directly, as the web's pointer media query does, else
 // derived from Idiom (fine on desktops and Macs, none on TVs, coarse on touch
-// devices).
+// devices). It is coarse while desktop.SetMouseAsTouch makes the mouse a
+// touch.
 func (e *Env) Pointer() Pointer { return e.pointer.Get() }
 
 func pointerOf(v Environment) Pointer {

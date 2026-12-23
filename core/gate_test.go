@@ -151,7 +151,7 @@ var exempt = map[string][]string{
 		"MeasureText", "WordRange", "NextWord", "NewOffscreenImage", "SetPreferredFrameRate", "RequestAnimationFrame", "RunFrame", "RunFrameAt", "Animate", "Tween", "PlayHaptic", "PlayHapticPattern", "DeferSystemGestures", "OnKey", "OnKeyWith", "Keymap", "OnAction", "OnKeySequence", "OnKeySequenceWith", "OnBackPress", "OnBackPressWith",
 		"SetTitle", "DismissKeyboard", "ClearTextSelection", "Announce", "SetScrollbars", "WatchScroll", "WatchBounds", "PopupMenu", "ShowAlert", "RegisterFont",
 		"CanStartDrag", "StartDrag",
-		"SetTheme", "SetSubtreeAppearance", "SetAppearance", "SetLocale", "SetFontScale", "SelectInputSource", "RestoreInputSource",
+		"SetTheme", "SetSubtreeAppearance", "SetAppearance", "SetLocale", "SetFontScale", "SelectInputSource", "RestoreInputSource", "CanUseMouseAsTouch", "MouseAsTouch", "SetMouseAsTouch",
 		"ServeScheme", "ServeSchemeRequest", "SetImageCacheLimit"},
 	"the app's windows, menus, lifecycle and hand-offs to the system, which no capability holds": {"AppURL", "SetAppURL", "OnAppURLChange", "SetTitleBar",
 		"MinimizeWindow", "ToggleMaximize", "SetMaximized", "ToggleFullScreen", "SetFullScreen", "OnFullScreenError", "CloseWindow", "SetWindowFrame", "SetWindowLevel",
