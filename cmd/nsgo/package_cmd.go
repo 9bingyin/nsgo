@@ -13,7 +13,7 @@ import (
 )
 
 // packageOptions configures nsgo package, which packages an already-built
-// application directory into a platform installer without rebuilding the app.
+// application directory into a platform's package without rebuilding the app.
 type packageOptions struct {
 	app    *appFlags
 	target string
@@ -24,15 +24,15 @@ type packageOptions struct {
 
 func bindPackageFlags(fs *flag.FlagSet) *packageOptions {
 	o := &packageOptions{app: bindAppFlags(fs)}
-	fs.StringVar(&o.target, "target", "", "package for this `target` (supported: windows_x64, windows_arm64; default: the desktop target GOOS and GOARCH name)")
+	fs.StringVar(&o.target, "target", "", "package for this `target` (supported: windows_x64, windows_arm64, android_arm64, android_x64; default: the desktop target GOOS and GOARCH name)")
 	fs.StringVar(&o.from, "from", "", "packaged application `directory` containing the built executable and files")
-	fs.StringVar(&o.out, "o", "", "write the installer to this `file` (default: <slug>-<version>-windows-<arch>-setup.exe in the current directory)")
-	fs.StringVar(&o.exe, "exe", "", "executable `file` inside -from (default: <name>.exe)")
+	fs.StringVar(&o.out, "o", "", "write the package to this `file` (default: <slug>-<version>-windows-<arch>-setup.exe or <slug>-<version>-android-<arch>.apk in the current directory)")
+	fs.StringVar(&o.exe, "exe", "", "executable `file` inside -from (default: <name>.exe, or <name> for Android)")
 	return o
 }
 
-// packageCommand packages the prebuilt files in o.from into a platform
-// installer using the metadata in dir's nsgo.yaml (and any flag overrides).
+// packageCommand packages the prebuilt files in o.from into a Windows
+// installer or an Android APK using the metadata in dir's nsgo.yaml (and any flag overrides).
 func packageCommand(ctx context.Context, dir string, o *packageOptions) (string, error) {
 	if strings.TrimSpace(o.from) == "" {
 		return "", errors.New("package: -from is required")
@@ -53,8 +53,11 @@ func packageCommand(ctx context.Context, dir string, o *packageOptions) (string,
 		return "", err
 	}
 	system, arch, _ := strings.Cut(target, "_")
-	if system != "windows" || (arch != "x64" && arch != "arm64") {
-		return "", fmt.Errorf("package: target %s is not supported (supported: windows_x64, windows_arm64)", target)
+	if (system != "windows" && system != "android") || (arch != "x64" && arch != "arm64") {
+		return "", fmt.Errorf("package: target %s is not supported (supported: windows_x64, windows_arm64, android_arm64, android_x64)", target)
+	}
+	if o.exe == "." || o.exe == ".." || strings.ContainsAny(o.exe, "/\\\x00") {
+		return "", fmt.Errorf("package: -exe %q must be a filename in -from", o.exe)
 	}
 	p, err := load(dir)
 	if err != nil {
@@ -66,6 +69,9 @@ func packageCommand(ctx context.Context, dir string, o *packageOptions) (string,
 			return "", err
 		}
 	}
+	if system == "android" {
+		return packageAndroid(ctx, p, fromDir, arch, o.exe, o.out)
+	}
 	if err := p.checkSigningWindows([]string{target}); err != nil {
 		return "", err
 	}
@@ -74,9 +80,6 @@ func packageCommand(ctx context.Context, dir string, o *packageOptions) (string,
 		return "", err
 	}
 	if o.exe != "" {
-		if o.exe == "." || o.exe == ".." || strings.ContainsAny(o.exe, "/\\\x00") {
-			return "", fmt.Errorf("package: -exe %q must be a filename in -from", o.exe)
-		}
 		d.Exe = o.exe
 	}
 	outPath := o.out

@@ -20,7 +20,7 @@
 //	                                                     write the app's third-party license notices, with -o FILE (or standard output)
 //	                                                     and/or -overlay DIR for go build -overlay, for builds without nsgo build
 //	nsgo package [-target T] -from DIR [-o FILE] [-exe NAME] [dir]
-//	                                                     package a directory built without nsgo build into the Windows setup
+//	                                                     package a directory built without nsgo build into the Windows setup or the Android APK
 //	nsgo shader [-kind auto|kage|wgsl|gpu-wgsl|gpu-kage] [-o file] <file...>
 //	                                                      precompile Kage or WGSL shaders to binary IR (.nsgoir)
 //	nsgo add    [-dry-run] [-y] [-diff] [-dir D] [-tests=false] name|@registry/name|module[@version][#component] ...
