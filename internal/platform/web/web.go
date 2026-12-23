@@ -177,7 +177,8 @@ type surface struct {
 	pointerLock      webPointerLock
 	press            press
 	touch            fingers
-	covers           []covered // what the modals made inert, oldest first
+	mouseDrag        *mouseDrag // the mouse's touch that may drag a scroll view (mouseastouch.go)
+	covers           []covered  // what the modals made inert, oldest first
 	history          history
 	pageHead         pageHeadState
 	screen           browserScreen
@@ -1928,6 +1929,9 @@ func (s *surface) mount(b *driver.MountBatch) {
 		case driver.ItemAppearance:
 			s.setAppearance(it.Appearance)
 			continue
+		case driver.ItemMouseAsTouch:
+			setMouseAsTouch(it.On)
+			continue
 		case driver.ItemDirection:
 			s.rtl, s.language = it.RTL, it.Language
 			continue
@@ -3108,15 +3112,23 @@ func (s *surface) setEvents(v *view, m driver.EventMask) {
 	v.setTabIndex()
 	if !v.hover && (m.Has(driver.EventMouseEnter) || m.Has(driver.EventMouseLeave)) {
 		v.hover = true
-		v.listeners.on(v.el, "pointerenter", func(e js.Value) { s.send(v, s.mouseEvent(v, driver.EventMouseEnter, e)) })
-		v.listeners.on(v.el, "pointerleave", func(e js.Value) { s.send(v, s.mouseEvent(v, driver.EventMouseLeave, e)) })
+		v.listeners.on(v.el, "pointerenter", func(e js.Value) {
+			if hoversMouse(e) {
+				s.send(v, s.mouseEvent(v, driver.EventMouseEnter, e))
+			}
+		})
+		v.listeners.on(v.el, "pointerleave", func(e js.Value) {
+			if hoversMouse(e) {
+				s.send(v, s.mouseEvent(v, driver.EventMouseLeave, e))
+			}
+		})
 	}
 	// Moves bubble, so each view under the pointer hears them, innermost
 	// first. Touches never hover; a pen over a tablet does, as the mouse.
 	if !v.moves && m.Has(driver.EventMouseMove) {
 		v.moves = true
 		v.listeners.on(v.el, "pointermove", func(e js.Value) {
-			if k := e.Get("pointerType").String(); (k == "mouse" || k == "pen") && v.events.Has(driver.EventMouseMove) {
+			if k := e.Get("pointerType").String(); (k == "mouse" || k == "pen") && hoversMouse(e) && v.events.Has(driver.EventMouseMove) {
 				s.send(v, s.mouseEvent(v, driver.EventMouseMove, e))
 			}
 		})
@@ -3844,6 +3856,7 @@ func (s *surface) listen() {
 	s.listenModifiers(ls)
 	s.listenGestures(ls)
 	s.listenTouches(ls)
+	s.listenMouseTouch(ls)
 	s.listenFocus(ls)
 	s.listenFiles(ls)
 	s.listenViewDrags(ls)
