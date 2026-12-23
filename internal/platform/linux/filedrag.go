@@ -67,6 +67,7 @@ func (w *window) prepareFileDrag(source uintptr, at driver.Point) uintptr {
 	}
 	w.pressConsumed = true
 	w.touch(w.fingers.Up(at))
+	w.mouseTouchUp(at)
 	w.dragOut.dragging = v
 	w.dragOut.cancelled = false
 	return content
