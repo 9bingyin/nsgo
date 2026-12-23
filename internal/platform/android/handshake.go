@@ -49,6 +49,8 @@ const (
 	featSelectionHighlight uint64 = 1 << 15
 	// featImageDecode marks a runtime that reads extImageDecode and answers with msgImageDecodeReply; without it core.DecodeImage and core.ProbeImage return ErrImageDecodeUnsupported.
 	featImageDecode uint64 = 1 << 16
+	// featDecoders marks a runtime that reads extDecoders and answers with msgDecodersReply; without it core.CanPlayMedia answers MediaMaybe and core.MediaDecoders names nothing.
+	featDecoders uint64 = 1 << 17
 
 	supportedProtocolFeatures uint64 = featExtendedMessages |
 		featBulkTransfer |
@@ -66,7 +68,8 @@ const (
 		featPopupMenu |
 		featCommitComposition |
 		featSelectionHighlight |
-		featImageDecode
+		featImageDecode |
+		featDecoders
 )
 
 // errIncompatibleProtocol wraps protocol version negotiation failures so callers
@@ -193,8 +196,8 @@ func negotiateHandshake(localVersion, localMinVersion uint32, localFeatures uint
 	negotiated := min(localVersion, req.ProtocolVersion)
 	features := localFeatures & req.Features
 	if negotiated < 2 {
-		// Legacy v1 protocol does not negotiate v2 multi-surface, checkpoint, text batch, clipboard, app shortcuts, video frame, insert-text, edit-command, asset-pack, popup-menu, commit-composition, selection-highlight or image decode extensions.
-		features &^= featMultiSurface | featGenerationFencing | featProcessChannel | featNativeCheckpoint | featTextBatch | featClipboard | featAppShortcuts | featVideoFrames | featInsertText | featEditCommand | featAssetPacks | featPopupMenu | featCommitComposition | featSelectionHighlight | featImageDecode
+		// Legacy v1 protocol does not negotiate v2 multi-surface, checkpoint, text batch, clipboard, app shortcuts, video frame, insert-text, edit-command, asset-pack, popup-menu, commit-composition, selection-highlight, image decode or decoder list extensions.
+		features &^= featMultiSurface | featGenerationFencing | featProcessChannel | featNativeCheckpoint | featTextBatch | featClipboard | featAppShortcuts | featVideoFrames | featInsertText | featEditCommand | featAssetPacks | featPopupMenu | featCommitComposition | featSelectionHighlight | featImageDecode | featDecoders
 	}
 	reply.Status = handshakeAccepted
 	reply.NegotiatedVersion = negotiated
